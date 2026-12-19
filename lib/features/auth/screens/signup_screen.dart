@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
+import '../providers/auth_service.dart';
 import '../widgets/auth_shared_widgets.dart';
+import 'post_login_splash_screen.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -14,6 +16,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _nameController = TextEditingController();
   final _emailOrPhoneController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _authService = AuthService();
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -25,7 +28,7 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
-  void _handleSignup() {
+  Future<void> _handleSignup() async {
     final name = _nameController.text.trim();
     final contact = _emailOrPhoneController.text.trim();
     final password = _passwordController.text;
@@ -43,10 +46,30 @@ class _SignupScreenState extends State<SignupScreen> {
       _isLoading = true;
     });
 
-    // TODO: Connect to POST /api/auth/register
-    Future.delayed(const Duration(milliseconds: 600), () {
+    try {
+      final result = await _authService.register(
+        name: name,
+        emailOrPhone: contact,
+        password: password,
+      );
+      if (!mounted) return;
+      final displayName = (result.user['name'] as String?)?.trim().isNotEmpty == true
+          ? result.user['name'] as String
+          : name;
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => PostLoginSplashScreen(userName: displayName),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
       if (mounted) setState(() => _isLoading = false);
-    });
+    }
   }
 
   @override

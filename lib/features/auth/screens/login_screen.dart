@@ -1,7 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
-import '../providers/auth_service.dart';
+import '../providers/auth_provider.dart';
 import '../widgets/auth_shared_widgets.dart';
 import 'post_login_splash_screen.dart';
 import 'signup_screen.dart';

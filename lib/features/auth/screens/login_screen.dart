@@ -15,6 +15,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _phoneOrEmailController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -24,8 +25,22 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   void _handleLogin() {
-    setState(() => _isLoading = true);
-    // TODO: Connect to DevUp POST /api/auth/login or GitHub OAuth
+    final identifier = _phoneOrEmailController.text.trim();
+    final password = _passwordController.text;
+
+    if (identifier.isEmpty || password.isEmpty) {
+      setState(() {
+        _errorMessage = 'Please enter your phone/email and password.';
+      });
+      return;
+    }
+
+    setState(() {
+      _errorMessage = null;
+      _isLoading = true;
+    });
+
+    // TODO: Connect to POST /api/auth/login
     Future.delayed(const Duration(milliseconds: 600), () {
       if (mounted) setState(() => _isLoading = false);
     });
@@ -33,163 +48,165 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final minHeight = MediaQuery.of(context).size.height -
+        MediaQuery.of(context).padding.top -
+        MediaQuery.of(context).padding.bottom;
+
     return AuthBackgroundWrapper(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Spacer(flex: 3),
-
-            // "Login" Heading
-            const Text(
-              'Login',
-              style: TextStyle(
-                fontSize: 32,
-                fontWeight: FontWeight.w800,
-                color: AppTheme.textDark,
-                letterSpacing: -0.5,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // "Don't have an account? sign up"
-            RichText(
-              text: TextSpan(
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF6E6E73),
-                ),
-                children: [
-                  const TextSpan(text: "Don't have an account? "),
-                  TextSpan(
-                    text: 'sign up',
-                    style: const TextStyle(
-                      color: AppTheme.primaryPurple,
-                      fontWeight: FontWeight.w700,
-                    ),
-                    recognizer: TapGestureRecognizer()
-                      ..onTap = () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => const SignupScreen(),
-                          ),
-                        );
-                      },
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: minHeight - 32),
+          child: IntrinsicHeight(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 110),
+                const Text(
+                  'Login',
+                  style: TextStyle(
+                    fontSize: 34,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.textDark,
+                    letterSpacing: -0.6,
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 30),
-
-            // "+1 |" Input
-            AuthPillInput(
-              controller: _phoneOrEmailController,
-              hintText: '',
-              keyboardType: TextInputType.phone,
-              prefixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text(
-                    '+1',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w500,
+                ),
+                const SizedBox(height: 8),
+                RichText(
+                  text: TextSpan(
+                    style: const TextStyle(
+                      fontSize: 14,
                       color: Color(0xFF6E6E73),
                     ),
-                  ),
-                  const SizedBox(width: 10),
-                  Container(
-                    width: 1,
-                    height: 22,
-                    color: AppTheme.borderGrey,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-
-            // Password Input with Lock Icon & "FORGOT"
-            AuthPillInput(
-              controller: _passwordController,
-              hintText: 'Password',
-              obscureText: true,
-              prefixIcon: const Icon(
-                Icons.lock_outline_rounded,
-                size: 20,
-                color: AppTheme.hintGrey,
-              ),
-              suffixWidget: GestureDetector(
-                onTap: () {
-                  // TODO: Forgot password flow
-                },
-                child: const Text(
-                  'FORGOT',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.primaryPurple,
-                    letterSpacing: 0.4,
+                    children: [
+                      const TextSpan(text: "Don't have an account? "),
+                      TextSpan(
+                        text: 'sign up',
+                        style: const TextStyle(
+                          color: AppTheme.primaryPurple,
+                          fontWeight: FontWeight.w700,
+                        ),
+                        recognizer: TapGestureRecognizer()
+                          ..onTap = () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => const SignupScreen(),
+                              ),
+                            );
+                          },
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ),
-            const SizedBox(height: 36),
-
-            // Right-aligned "Login ->" button
-            AuthSubmitButton(
-              label: 'Login',
-              isLoading: _isLoading,
-              onPressed: _handleLogin,
-            ),
-
-            const Spacer(flex: 2),
-
-            // Bottom Social Auth Icons Row
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _SocialCircleButton(
-                  bgColor: Colors.black,
-                  icon: Icons.apple,
-                  iconColor: Colors.white,
-                  onTap: () {},
+                const SizedBox(height: 30),
+                AuthErrorBanner(message: _errorMessage),
+                AuthPillInput(
+                  controller: _phoneOrEmailController,
+                  hintText: 'Phone or email',
+                  keyboardType: TextInputType.emailAddress,
+                  prefixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        '+1',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Color(0xFF52525B),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        width: 1,
+                        height: 22,
+                        color: AppTheme.borderGrey,
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(width: 18),
-                _SocialCircleButton(
-                  bgColor: const Color(0xFF1877F2),
-                  icon: Icons.facebook,
-                  iconColor: Colors.white,
-                  onTap: () {},
-                ),
-                const SizedBox(width: 18),
-                _SocialCircleButton(
-                  bgColor: Colors.white,
-                  borderColor: const Color(0xFFE0E0E0),
-                  child: const Text(
-                    'G',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFFEA4335),
+                const SizedBox(height: 16),
+                AuthPillInput(
+                  controller: _passwordController,
+                  hintText: 'Password',
+                  obscureText: true,
+                  showVisibilityToggle: true,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => _handleLogin(),
+                  prefixIcon: const Icon(
+                    Icons.lock_outline_rounded,
+                    size: 20,
+                    color: AppTheme.hintGrey,
+                  ),
+                  suffixWidget: GestureDetector(
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Password reset flow coming soon.'),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'FORGOT',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.primaryPurple,
+                        letterSpacing: 0.5,
+                      ),
                     ),
                   ),
-                  onTap: () {},
                 ),
-                const SizedBox(width: 18),
-                // GitHub / Dev OAuth slot (or Twitter bird icon)
-                _SocialCircleButton(
-                  bgColor: const Color(0xFF1DA1F2),
-                  icon: Icons.code_rounded,
-                  iconColor: Colors.white,
-                  onTap: () {
-                    // Trigger GitHub OAuth for DevUp
-                  },
+                const SizedBox(height: 34),
+                AuthSubmitButton(
+                  label: 'Login',
+                  isLoading: _isLoading,
+                  onPressed: _handleLogin,
                 ),
+                const Spacer(),
+                const SizedBox(height: 32),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _SocialCircleButton(
+                      bgColor: Colors.black,
+                      icon: Icons.apple,
+                      iconColor: Colors.white,
+                      onTap: () {},
+                    ),
+                    const SizedBox(width: 18),
+                    _SocialCircleButton(
+                      bgColor: const Color(0xFF1877F2),
+                      icon: Icons.facebook,
+                      iconColor: Colors.white,
+                      onTap: () {},
+                    ),
+                    const SizedBox(width: 18),
+                    _SocialCircleButton(
+                      bgColor: Colors.white,
+                      borderColor: const Color(0xFFE4E4E7),
+                      child: const Text(
+                        'G',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: Color(0xFFEA4335),
+                        ),
+                      ),
+                      onTap: () {},
+                    ),
+                    const SizedBox(width: 18),
+                    _SocialCircleButton(
+                      bgColor: const Color(0xFF1DA1F2),
+                      icon: Icons.code_rounded,
+                      iconColor: Colors.white,
+                      onTap: () {},
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
               ],
             ),
-            const SizedBox(height: 28),
-          ],
+          ),
         ),
       ),
     );
@@ -215,26 +232,25 @@ class _SocialCircleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(22),
-      child: Container(
-        width: 40,
-        height: 40,
-        decoration: BoxDecoration(
-          color: bgColor,
-          shape: BoxShape.circle,
-          border: borderColor != null ? Border.all(color: borderColor!) : null,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.08),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
-            ),
-          ],
+    return Material(
+      color: bgColor,
+      shape: CircleBorder(
+        side: borderColor != null
+            ? BorderSide(color: borderColor!)
+            : BorderSide.none,
+      ),
+      elevation: 3,
+      shadowColor: Colors.black.withValues(alpha: 0.14),
+      child: InkWell(
+        onTap: onTap,
+        customBorder: const CircleBorder(),
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Center(
+            child: child ?? Icon(icon, color: iconColor, size: 21),
+          ),
         ),
-        alignment: Alignment.center,
-        child: child ?? Icon(icon, color: iconColor, size: 22),
       ),
     );
   }

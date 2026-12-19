@@ -1,7 +1,9 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
+import '../providers/auth_service.dart';
 import '../widgets/auth_shared_widgets.dart';
+import 'post_login_splash_screen.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -14,6 +16,7 @@ class LoginScreen extends StatefulWidget {
 class _LoginScreenState extends State<LoginScreen> {
   final _phoneOrEmailController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _authService = AuthService();
   bool _isLoading = false;
   String? _errorMessage;
 
@@ -24,26 +27,49 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
-    final identifier = _phoneOrEmailController.text.trim();
+  Future<void> _handleLogin() async {
+    final rawInput = _phoneOrEmailController.text.trim();
     final password = _passwordController.text;
 
-    if (identifier.isEmpty || password.isEmpty) {
+    if (rawInput.isEmpty || password.isEmpty) {
       setState(() {
         _errorMessage = 'Please enter your phone/email and password.';
       });
       return;
     }
 
+    final identifier = (!rawInput.contains('@') && !rawInput.startsWith('+'))
+        ? '+1$rawInput'
+        : rawInput;
+
     setState(() {
       _errorMessage = null;
       _isLoading = true;
     });
 
-    // TODO: Connect to POST /api/auth/login
-    Future.delayed(const Duration(milliseconds: 600), () {
+    try {
+      final result = await _authService.login(
+        emailOrPhone: identifier,
+        password: password,
+      );
+      if (!mounted) return;
+      final displayName = (result.user['name'] as String?)?.trim().isNotEmpty == true
+          ? result.user['name'] as String
+          : ((result.user['username'] as String?) ?? 'Developer');
+
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => PostLoginSplashScreen(userName: displayName),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      });
+    } finally {
       if (mounted) setState(() => _isLoading = false);
-    });
+    }
   }
 
   @override

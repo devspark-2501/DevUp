@@ -1,0 +1,37 @@
+const mongoose = require('mongoose');
+
+const userSchema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true },
+    username: { type: String, required: true, unique: true, trim: true },
+    email: { type: String, sparse: true, unique: true, lowercase: true, trim: true },
+    phone: { type: String, sparse: true, unique: true, trim: true },
+    passwordHash: { type: String },
+
+    githubId: { type: String, sparse: true, unique: true },
+    avatarUrl: { type: String, default: '' },
+    bio: { type: String, default: '' },
+    githubUrl: { type: String, default: '' },
+    techStack: {
+      type: [String],
+      default: [],
+      index: true,
+    },
+    collabStatus: {
+      type: String,
+      enum: ['OPEN_TO_COLLAB', 'HACKATHON_READY', 'MENTORING', 'BUSY'],
+      default: 'OPEN_TO_COLLAB',
+    },
+    topRepos: [
+      {
+        name: String,
+        language: String,
+        stars: Number,
+        url: String,
+      },
+    ],
+  },
+  { timestamps: true }
+);
+
+module.exports = mongoose.model('User', userSchema);

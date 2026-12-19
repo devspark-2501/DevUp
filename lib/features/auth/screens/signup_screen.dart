@@ -15,6 +15,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final _emailOrPhoneController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isLoading = false;
+  String? _errorMessage;
 
   @override
   void dispose() {
@@ -25,8 +26,24 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   void _handleSignup() {
-    setState(() => _isLoading = true);
-    // TODO: Connect to DevUp POST /api/auth/register
+    final name = _nameController.text.trim();
+    final contact = _emailOrPhoneController.text.trim();
+    final password = _passwordController.text;
+
+    if (name.isEmpty || contact.isEmpty || password.length < 6) {
+      setState(() {
+        _errorMessage =
+        'Enter your name, email/phone, and a password (6+ chars).';
+      });
+      return;
+    }
+
+    setState(() {
+      _errorMessage = null;
+      _isLoading = true;
+    });
+
+    // TODO: Connect to POST /api/auth/register
     Future.delayed(const Duration(milliseconds: 600), () {
       if (mounted) setState(() => _isLoading = false);
     });
@@ -36,26 +53,22 @@ class _SignupScreenState extends State<SignupScreen> {
   Widget build(BuildContext context) {
     return AuthBackgroundWrapper(
       onBack: () => Navigator.of(context).pop(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Spacer(flex: 2),
-
-            // "Create account" Heading
+            const SizedBox(height: 115),
             const Text(
               'Create account',
               style: TextStyle(
-                fontSize: 30,
+                fontSize: 32,
                 fontWeight: FontWeight.w800,
                 color: AppTheme.textDark,
-                letterSpacing: -0.5,
+                letterSpacing: -0.6,
               ),
             ),
             const SizedBox(height: 8),
-
-            // "Already have an account? sign in"
             RichText(
               text: TextSpan(
                 style: const TextStyle(
@@ -77,39 +90,49 @@ class _SignupScreenState extends State<SignupScreen> {
               ),
             ),
             const SizedBox(height: 28),
-
-            // "Name" Pill Input
+            AuthErrorBanner(message: _errorMessage),
             AuthPillInput(
               controller: _nameController,
               hintText: 'Name',
               keyboardType: TextInputType.name,
+              prefixIcon: const Icon(
+                Icons.person_outline_rounded,
+                size: 20,
+                color: AppTheme.hintGrey,
+              ),
             ),
             const SizedBox(height: 16),
-
-            // "Email or phone" Pill Input
             AuthPillInput(
               controller: _emailOrPhoneController,
               hintText: 'Email or phone',
               keyboardType: TextInputType.emailAddress,
+              prefixIcon: const Icon(
+                Icons.mail_outline_rounded,
+                size: 20,
+                color: AppTheme.hintGrey,
+              ),
             ),
             const SizedBox(height: 16),
-
-            // "Password" Pill Input
             AuthPillInput(
               controller: _passwordController,
               hintText: 'Password',
               obscureText: true,
+              showVisibilityToggle: true,
+              textInputAction: TextInputAction.done,
+              onSubmitted: (_) => _handleSignup(),
+              prefixIcon: const Icon(
+                Icons.lock_outline_rounded,
+                size: 20,
+                color: AppTheme.hintGrey,
+              ),
             ),
-            const SizedBox(height: 36),
-
-            // Right-aligned "Sign up ->" button
+            const SizedBox(height: 34),
             AuthSubmitButton(
               label: 'Sign up',
               isLoading: _isLoading,
               onPressed: _handleSignup,
             ),
-
-            const Spacer(flex: 3),
+            const SizedBox(height: 24),
           ],
         ),
       ),

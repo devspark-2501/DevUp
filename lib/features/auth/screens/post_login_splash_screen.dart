@@ -656,3 +656,8 @@ class _SplashPainter extends CustomPainter {
           old.flood != flood ||
           old.ambient != ambient;
 }
+
+// // hello my name is tanush mathur i code and edit stuff
+// tbh idk what im doing rn with my life kinda confuse uk!!!!!!!!!1
+// but anways this shall too pass soon!
+

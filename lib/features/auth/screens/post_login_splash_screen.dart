@@ -200,7 +200,7 @@ class _PostLoginSplashScreenState extends State<PostLoginSplashScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        '</>',
+                        '',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 14,

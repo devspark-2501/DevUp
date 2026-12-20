@@ -63,9 +63,9 @@ class _SignupScreenState extends State<SignupScreen> {
         MaterialPageRoute(
           builder: (_) => PostLoginSplashScreen(
             userName: displayName,
-            onFinished: () {
-              if (!context.mounted) return;
-              Navigator.of(context).pushReplacement(
+            onFinished: (splashContext) {
+              if (!splashContext.mounted) return;
+              Navigator.of(splashContext).pushReplacement(
                 MaterialPageRoute(
                   builder: (_) => HomeDashboardScreen(
                     userName: displayName,

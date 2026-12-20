@@ -4,7 +4,7 @@ import '../../../core/constants/app_theme.dart';
 
 class PostLoginSplashScreen extends StatefulWidget {
   final String userName;
-  final VoidCallback? onFinished;
+  final void Function(BuildContext context)? onFinished;
 
   const PostLoginSplashScreen({
     super.key,
@@ -27,7 +27,6 @@ class _PostLoginSplashScreenState extends State<PostLoginSplashScreen>
   late final List<_Mote> _motes;
   bool _finishedCalled = false;
 
-  // ---- Timeline helpers (fractions of 4.5s) ----
   static double _t(double sec) => sec / (_totalMs / 1000.0);
 
   late final Animation<double> _drop = CurvedAnimation(
@@ -106,7 +105,7 @@ class _PostLoginSplashScreenState extends State<PostLoginSplashScreen>
     _finishedCalled = true;
     final cb = widget.onFinished;
     if (cb != null) {
-      cb();
+      cb(context);
     } else {
       final messenger = ScaffoldMessenger.maybeOf(context);
       messenger?.showSnackBar(
@@ -200,7 +199,7 @@ class _PostLoginSplashScreenState extends State<PostLoginSplashScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       const Text(
-                        '',
+                        '</>',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: 14,
@@ -273,15 +272,11 @@ class _PostLoginSplashScreenState extends State<PostLoginSplashScreen>
   }
 }
 
-// ---------------------------------------------------------------------------
-// Data models
-// ---------------------------------------------------------------------------
-
 class _Droplet {
   final double angle;
-  final double distance; // fraction of shortest side
+  final double distance;
   final double size;
-  final double lift; // fraction of shortest side (arc height)
+  final double lift;
   final bool lavender;
   final double delay;
 
@@ -311,10 +306,6 @@ class _Mote {
   });
 }
 
-// ---------------------------------------------------------------------------
-// Painter
-// ---------------------------------------------------------------------------
-
 class _SplashPainter extends CustomPainter {
   final double drop;
   final double impact;
@@ -342,12 +333,10 @@ class _SplashPainter extends CustomPainter {
     final shortest = math.min(size.width, size.height);
     final blobR = shortest * 0.085;
 
-    // Phase 1: falling blob (until impact begins)
     if (drop < 1.0 || impact == 0.0) {
-      _paintFallingBlob(canvas, size, center, blobR);
+      _paintFallingBlob(canvas, center, blobR);
     }
 
-    // Phase 2: impact squash + shockwave
     if (impact > 0.0 && flood < 0.35) {
       _paintImpactBlob(canvas, center, blobR);
     }
@@ -355,31 +344,26 @@ class _SplashPainter extends CustomPainter {
       _paintShockwave(canvas, center, shortest);
     }
 
-    // Droplets
     if (burst > 0.0 && burst < 1.0) {
       _paintDroplets(canvas, center, shortest);
     }
 
-    // Phase 3: full-screen liquid flood
     if (flood > 0.0) {
       _paintFlood(canvas, size, center);
     }
 
-    // Ambient floating motes once flooded
     if (flood > 0.92) {
       _paintMotes(canvas, size);
     }
   }
 
-  // ---- Falling blob with teardrop stretch and trailing highlight ----
-  void _paintFallingBlob(Canvas canvas, Size size, Offset center, double r) {
+  void _paintFallingBlob(Canvas canvas, Offset center, double r) {
     final startY = -r * 4;
     final y = startY + (center.dy - startY) * drop;
-    final speed = drop; // accelerating
+    final speed = drop;
     final stretch = 1.0 + 0.55 * speed;
     final narrow = 1.0 - 0.16 * speed;
 
-    // Trailing streak
     final trailLen = r * (1.2 + 3.2 * speed);
     final trailRect = Rect.fromCenter(
       center: Offset(center.dx, y - trailLen * 0.55),
@@ -400,7 +384,6 @@ class _SplashPainter extends CustomPainter {
       trailPaint,
     );
 
-    // Teardrop path
     final w = r * narrow;
     final hTop = r * stretch * 1.35;
     final hBot = r * 0.95;
@@ -416,14 +399,12 @@ class _SplashPainter extends CustomPainter {
           y - hTop * 0.55, center.dx, y - hTop)
       ..close();
 
-    // Glow
     canvas.drawPath(
       path,
       Paint()
         ..color = AppTheme.primaryPurple.withValues(alpha: 0.35)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
     );
-    // Body
     final bounds = path.getBounds();
     canvas.drawPath(
       path,
@@ -434,7 +415,6 @@ class _SplashPainter extends CustomPainter {
           colors: [_lavender, AppTheme.primaryPurple],
         ).createShader(bounds),
     );
-    // Gloss highlight
     final hl = Rect.fromCenter(
       center: Offset(center.dx - w * 0.38, y - r * 0.15),
       width: w * 0.42,
@@ -448,10 +428,8 @@ class _SplashPainter extends CustomPainter {
 
   double hBotFix(double hBot) => hBot * 0.1;
 
-  // ---- Squashed blob at impact ----
   void _paintImpactBlob(Canvas canvas, Offset center, double r) {
     final k = impact;
-    // Quick squash then settle into the expanding flood
     final squash = math.sin(k * math.pi).clamp(0.0, 1.0);
     final sx = 1.0 + 1.1 * squash + 0.6 * k;
     final sy = 1.0 - 0.45 * squash;
@@ -487,7 +465,6 @@ class _SplashPainter extends CustomPainter {
     canvas.restore();
   }
 
-  // ---- Snappy shockwave ring ----
   void _paintShockwave(Canvas canvas, Offset center, double shortest) {
     final k = impact;
     final radius = shortest * (0.08 + 0.55 * k);
@@ -510,7 +487,6 @@ class _SplashPainter extends CustomPainter {
     );
   }
 
-  // ---- Radial droplet burst with gravity arc ----
   void _paintDroplets(Canvas canvas, Offset center, double shortest) {
     for (final d in droplets) {
       final local = ((burst - d.delay) / (1.0 - d.delay)).clamp(0.0, 1.0);
@@ -518,7 +494,6 @@ class _SplashPainter extends CustomPainter {
       final eased = Curves.easeOutCubic.transform(local);
       final dist = d.distance * shortest * eased;
       final dx = math.cos(d.angle) * dist;
-      // gravity arc: up first, then sag
       final arc = -d.lift * shortest * math.sin(local * math.pi) +
           0.10 * shortest * local * local;
       final dy = math.sin(d.angle) * dist * 0.85 + arc;
@@ -546,13 +521,11 @@ class _SplashPainter extends CustomPainter {
     }
   }
 
-  // ---- Organic wavy flood expanding to cover the whole screen ----
   void _paintFlood(Canvas canvas, Size size, Offset center) {
     final maxR =
         math.sqrt(size.width * size.width + size.height * size.height) * 0.62;
     final k = flood;
     final baseR = maxR * k;
-    // wobble amplitude peaks mid-expansion, calms at the end (solid cover)
     final amp = maxR * 0.085 * math.sin(k * math.pi) + maxR * 0.004;
     final phase = ambient * math.pi * 2 * 3;
 
@@ -567,7 +540,6 @@ class _SplashPainter extends CustomPainter {
       pts.add(center + Offset(math.cos(a) * r, math.sin(a) * r));
     }
 
-    // Smooth closed path via quadratic Beziers through midpoints
     final path = Path();
     final first = Offset.lerp(pts[0], pts[1], 0.5)!;
     path.moveTo(first.dx, first.dy);
@@ -582,7 +554,6 @@ class _SplashPainter extends CustomPainter {
     final rect = Rect.fromCircle(center: center, radius: math.max(baseR, 1));
     final fullRect = Offset.zero & size;
 
-    // soft outer glow while expanding
     if (k < 0.98) {
       canvas.drawPath(
         path,
@@ -602,7 +573,6 @@ class _SplashPainter extends CustomPainter {
         ).createShader(k >= 0.98 ? fullRect : rect),
     );
 
-    // Secondary trailing ripple edge for a splashy, layered look
     if (k < 0.97) {
       canvas.drawPath(
         path,
@@ -613,7 +583,6 @@ class _SplashPainter extends CustomPainter {
       );
     }
 
-    // Ensure edge-to-edge coverage at the end (no unpainted corners)
     if (k >= 0.97) {
       final t = ((k - 0.97) / 0.03).clamp(0.0, 1.0);
       canvas.drawRect(
@@ -629,7 +598,6 @@ class _SplashPainter extends CustomPainter {
     }
   }
 
-  // ---- Floating micro-particles on the purple field ----
   void _paintMotes(Canvas canvas, Size size) {
     final fadeIn = ((flood - 0.92) / 0.08).clamp(0.0, 1.0);
     final t = ambient * math.pi * 2;
@@ -656,8 +624,3 @@ class _SplashPainter extends CustomPainter {
           old.flood != flood ||
           old.ambient != ambient;
 }
-
-// // hello my name is tanush mathur i code and edit stuff
-// tbh idk what im doing rn with my life kinda confuse uk!!!!!!!!!1
-// but anways this shall too pass soon!
-

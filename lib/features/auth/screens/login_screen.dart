@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
+import '../../home/screens/home_dashboard_screen.dart';
 import '../providers/auth_provider.dart';
 import '../widgets/auth_shared_widgets.dart';
 import 'post_login_splash_screen.dart';
@@ -53,13 +54,27 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       );
       if (!mounted) return;
-      final displayName = (result.user['name'] as String?)?.trim().isNotEmpty == true
+      final displayName =
+      (result.user['name'] as String?)?.trim().isNotEmpty == true
           ? result.user['name'] as String
           : ((result.user['username'] as String?) ?? 'Developer');
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => PostLoginSplashScreen(userName: displayName),
+          builder: (_) => PostLoginSplashScreen(
+            userName: displayName,
+            onFinished: () {
+              if (!context.mounted) return;
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(
+                  builder: (_) => HomeDashboardScreen(
+                    userName: displayName,
+                    token: result.token,
+                  ),
+                ),
+              );
+            },
+          ),
         ),
       );
     } catch (e) {

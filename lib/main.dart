@@ -11,6 +11,7 @@ class DevUpApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    
     return MaterialApp(
       title: 'DevUp',
       debugShowCheckedModeBanner: false,

@@ -137,10 +137,10 @@ class ProfileScreen extends StatelessWidget {
                   color: AppTheme.primaryPurple.withValues(alpha: 0.10),
                 ),
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
+                  const Text(
                     'About',
                     style: TextStyle(
                       fontSize: 15,
@@ -148,10 +148,10 @@ class ProfileScreen extends StatelessWidget {
                       color: AppTheme.textDark,
                     ),
                   ),
-                  SizedBox(height: 6),
+                  const SizedBox(height: 6),
                   Text(
                     'Building on DevUp. Anyone can find you by @$cleanHandle and start a conversation directly.',
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 13.5,
                       color: Color(0xFF6E6E73),
                       height: 1.45,

@@ -23,38 +23,69 @@ class AuthService {
       }),
     );
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final decoded = jsonDecode(response.body);
+    final data =
+    decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return AuthResult(
-        token: data['token'] as String,
-        user: Map<String, dynamic>.from(data['user'] as Map),
-      );
+      final token = (data['token'] as String?) ?? '';
+      final rawUser = data['user'];
+      final user = rawUser is Map
+          ? Map<String, dynamic>.from(rawUser)
+          : <String, dynamic>{};
+      return AuthResult(token: token, user: user);
     }
-    throw Exception(data['error'] ?? 'Login failed');
+
+    throw Exception((data['error'] as String?) ?? 'Login failed');
   }
 
   Future<AuthResult> register({
     required String name,
     required String emailOrPhone,
     required String password,
+    String? username,
   }) async {
+    final payload = <String, dynamic>{
+      'name': name,
+      'emailOrPhone': emailOrPhone,
+      'password': password,
+    };
+    if (username != null && username.trim().isNotEmpty) {
+      payload['username'] = username.trim().toLowerCase().replaceAll('@', '');
+    }
+
     final response = await http.post(
       Uri.parse(ApiConstants.registerUrl),
       headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({
-        'name': name,
-        'emailOrPhone': emailOrPhone,
-        'password': password,
-      }),
+      body: jsonEncode(payload),
     );
 
-    final data = jsonDecode(response.body) as Map<String, dynamic>;
+    final decoded = jsonDecode(response.body);
+    final data =
+    decoded is Map<String, dynamic> ? decoded : <String, dynamic>{};
+
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return AuthResult(
-        token: data['token'] as String,
-        user: Map<String, dynamic>.from(data['user'] as Map),
-      );
+      final token = (data['token'] as String?) ?? '';
+      final rawUser = data['user'];
+      final user = rawUser is Map
+          ? Map<String, dynamic>.from(rawUser)
+          : <String, dynamic>{};
+      return AuthResult(token: token, user: user);
     }
-    throw Exception(data['error'] ?? 'Registration failed');
+
+    throw Exception((data['error'] as String?) ?? 'Registration failed');
+  }
+
+  Future> checkUsername(String username) async {
+    final clean = username.trim().toLowerCase().replaceAll('@', '');
+    final uri = Uri.parse('${ApiConstants.baseUrl}/users/check-username')
+        .replace(queryParameters: {'username': clean});
+    final response = await http.get(uri);
+
+    final decoded = jsonDecode(response.body);
+    if (decoded is Map<String, dynamic>) {
+      return decoded;
+    }
+    return {'available': false, 'message': 'Unable to check username'};
   }
 }

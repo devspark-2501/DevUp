@@ -77,7 +77,7 @@ class AuthService {
     throw Exception((data['error'] as String?) ?? 'Registration failed');
   }
 
-  Future> checkUsername(String username) async {
+  Future<dynamic> checkUsername(String username) async {
     final clean = username.trim().toLowerCase().replaceAll('@', '');
     final uri = Uri.parse('${ApiConstants.baseUrl}/users/check-username')
         .replace(queryParameters: {'username': clean});

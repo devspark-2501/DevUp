@@ -28,10 +28,18 @@ class _SignupScreenState extends State<SignupScreen> {
   String? _usernameStatus;
   String? _errorMessage;
   Timer? _debounce;
+  String _lastCheckedValue = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _usernameController.addListener(_onUsernameControllerChanged);
+  }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _usernameController.removeListener(_onUsernameControllerChanged);
     _nameController.dispose();
     _emailOrPhoneController.dispose();
     _passwordController.dispose();
@@ -58,9 +66,22 @@ class _SignupScreenState extends State<SignupScreen> {
     });
   }
 
-  void _onUsernameChanged(String value) {
+  void _onUsernameControllerChanged() {
+    final currentText = _usernameController.text;
+    if (currentText == _lastCheckedValue) return;
+    _lastCheckedValue = currentText;
+
     _debounce?.cancel();
-    final clean = value.trim().toLowerCase().replaceAll('@', '');
+    final clean = currentText.trim().toLowerCase().replaceAll('@', '');
+    if (clean.isEmpty) {
+      setState(() {
+        _checkingUsername = false;
+        _isUsernameAvailable = null;
+        _usernameStatus = null;
+      });
+      return;
+    }
+
     if (clean.length < 3) {
       setState(() {
         _checkingUsername = false;
@@ -139,8 +160,9 @@ class _SignupScreenState extends State<SignupScreen> {
                 MaterialPageRoute(
                   builder: (_) => HomeDashboardScreen(
                     userName: displayName,
+                    username: (result.user['username'] as String?) ?? username,
                     token: result.token,
-                    initialIndex: 4, // Land directly on Profile page
+                    initialIndex: 4,
                   ),
                 ),
               );
@@ -177,8 +199,6 @@ class _SignupScreenState extends State<SignupScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 92),
-
-            // Step indicator
             Row(
               children: [
                 _StepPill(label: 'Step 1', active: _step == 0, done: _step > 0),
@@ -198,9 +218,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 _StepPill(label: 'Step 2', active: _step == 1, done: false),
               ],
             ),
-
             const SizedBox(height: 22),
-
             Text(
               _step == 0 ? 'Create account' : 'Pick a username',
               style: const TextStyle(
@@ -211,7 +229,6 @@ class _SignupScreenState extends State<SignupScreen> {
               ),
             ),
             const SizedBox(height: 8),
-
             if (_step == 0)
               RichText(
                 text: TextSpan(
@@ -241,10 +258,8 @@ class _SignupScreenState extends State<SignupScreen> {
                   color: Color(0xFF6E6E73),
                 ),
               ),
-
             const SizedBox(height: 26),
             AuthErrorBanner(message: _errorMessage),
-
             if (_step == 0) ...[
               AuthPillInput(
                 controller: _nameController,
@@ -292,7 +307,6 @@ class _SignupScreenState extends State<SignupScreen> {
                 controller: _usernameController,
                 hintText: 'username (e.g. tanush_dev)',
                 keyboardType: TextInputType.text,
-                onChanged: _onUsernameChanged,
                 textInputAction: TextInputAction.done,
                 onSubmitted: (_) => _handleSignup(),
                 prefixIcon: const Text(
@@ -347,7 +361,6 @@ class _SignupScreenState extends State<SignupScreen> {
                 onPressed: _handleSignup,
               ),
             ],
-
             const SizedBox(height: 24),
           ],
         ),

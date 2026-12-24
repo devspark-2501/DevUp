@@ -89,4 +89,19 @@ class AuthService {
     }
     return {'available': false, 'message': 'Unable to check username'};
   }
+
+  Future<List<dynamic>> searchUsers(String query) async {
+    final clean = query.trim().replaceAll('@', '');
+    final uri = Uri.parse('${ApiConstants.baseUrl}/users')
+        .replace(queryParameters: clean.isEmpty ? null : {'search': clean});
+    final response = await http.get(uri);
+
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map<String, dynamic> && decoded['users'] is List) {
+        return decoded['users'] as List<dynamic>;
+      }
+    }
+    return [];
+  }
 }

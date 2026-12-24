@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
+import 'explore_screen.dart';
 import 'profile_screen.dart';
 
 class HomeDashboardScreen extends StatefulWidget {
@@ -42,11 +43,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         subtitle: 'Search by @username and start chatting directly.',
         icon: Icons.forum_rounded,
       ),
-      const _CleanTabPlaceholder(
-        title: 'Explore',
-        subtitle: 'Find developers by @username.',
-        icon: Icons.hub_rounded,
-      ),
+      ExploreScreen(token: widget.token),
       const _CleanTabPlaceholder(
         title: 'Saved',
         subtitle: 'Your saved items will appear here.',

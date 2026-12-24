@@ -30,15 +30,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   String _normalizeIdentifier(String input) {
     final trimmed = input.trim();
-    if (trimmed.contains('@')) {
+    if (trimmed.contains('@') && !trimmed.startsWith('@')) {
       return trimmed.toLowerCase();
     }
     if (trimmed.startsWith('+')) {
-      return trimmed;
-    }
-    final digitsOnly = trimmed.replaceAll(RegExp(r'\s+|-'), '');
-    if (RegExp(r'^\d{10}$').hasMatch(digitsOnly)) {
-      return '+1$digitsOnly';
+      return trimmed.replaceAll(RegExp(r'\s+|-'), '');
     }
     return trimmed.toLowerCase().replaceFirst(RegExp(r'^@+'), '');
   }
@@ -49,7 +45,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
     if (rawInput.isEmpty || password.isEmpty) {
       setState(() {
-        _errorMessage = 'Please enter your phone/email and password.';
+        _errorMessage = 'Please enter your email, phone, or @username and password.';
       });
       return;
     }
@@ -161,26 +157,12 @@ class _LoginScreenState extends State<LoginScreen> {
                 AuthErrorBanner(message: _errorMessage),
                 AuthPillInput(
                   controller: _phoneOrEmailController,
-                  hintText: 'Phone or email',
+                  hintText: 'Email, phone, or @username',
                   keyboardType: TextInputType.emailAddress,
-                  prefixIcon: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        '+1',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: Color(0xFF52525B),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Container(
-                        width: 1,
-                        height: 22,
-                        color: AppTheme.borderGrey,
-                      ),
-                    ],
+                  prefixIcon: const Icon(
+                    Icons.person_outline_rounded,
+                    size: 20,
+                    color: AppTheme.hintGrey,
                   ),
                 ),
                 const SizedBox(height: 16),

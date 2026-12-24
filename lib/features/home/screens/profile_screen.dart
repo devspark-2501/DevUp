@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
+import 'home_dashboard_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   final String userName;
   final String? username;
   final String? emailOrContact;
   final bool isSelf;
+  final String? navUserName;
+  final int navTabIndex;
+  final ValueChanged<int>? onSelectNavTab;
 
   const ProfileScreen({
     super.key,
@@ -13,6 +17,9 @@ class ProfileScreen extends StatelessWidget {
     this.username,
     this.emailOrContact,
     this.isSelf = true,
+    this.navUserName,
+    this.navTabIndex = 4,
+    this.onSelectNavTab,
   });
 
   @override
@@ -25,9 +32,23 @@ class ProfileScreen extends StatelessWidget {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8F6FC),
+      appBar: isSelf
+          ? null
+          : AppBar(
+        backgroundColor: const Color(0xFFF8F6FC),
+        elevation: 0,
+        foregroundColor: AppTheme.textDark,
+        title: Text(
+          '@$cleanHandle',
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ),
       body: SafeArea(
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 100),
           children: [
             Container(
               padding: const EdgeInsets.all(22),
@@ -163,6 +184,28 @@ class ProfileScreen extends StatelessWidget {
           ],
         ),
       ),
+      bottomNavigationBar: !isSelf
+          ? DevUpFloatingNavBar(
+        currentIndex: navTabIndex,
+        userName: navUserName ?? cleanName,
+        onTap: (index) {
+          if (onSelectNavTab != null) {
+            onSelectNavTab!(index);
+          } else {
+            Navigator.of(context).pushAndRemoveUntil(
+              MaterialPageRoute(
+                builder: (_) => HomeDashboardScreen(
+                  userName: navUserName ?? cleanName,
+                  username: username,
+                  initialIndex: index,
+                ),
+              ),
+                  (route) => false,
+            );
+          }
+        },
+      )
+          : null,
     );
   }
 }

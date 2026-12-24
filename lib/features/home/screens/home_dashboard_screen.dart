@@ -43,7 +43,13 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         subtitle: 'Search by @username and start chatting directly.',
         icon: Icons.forum_rounded,
       ),
-      ExploreScreen(token: widget.token),
+      ExploreScreen(
+        token: widget.token,
+        currentUserName: widget.userName,
+        currentUsername: widget.username,
+        currentTabIndex: _currentIndex,
+        onSelectTab: (idx) => setState(() => _currentIndex = idx),
+      ),
       const _CleanTabPlaceholder(
         title: 'Saved',
         subtitle: 'Your saved items will appear here.',
@@ -52,18 +58,21 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       ProfileScreen(
         userName: widget.userName,
         username: widget.username,
+        isSelf: true,
       ),
     ];
 
     return Scaffold(
+      extendBody: true,
       backgroundColor: const Color(0xFFF8F6FC),
       body: SafeArea(
+        bottom: false,
         child: IndexedStack(
           index: _currentIndex,
           children: pages,
         ),
       ),
-      bottomNavigationBar: _DevUpBottomBar(
+      bottomNavigationBar: DevUpFloatingNavBar(
         currentIndex: _currentIndex,
         userName: widget.userName,
         onTap: (index) => setState(() => _currentIndex = index),
@@ -90,7 +99,7 @@ class _CleanHomeTab extends StatelessWidget {
         : 'Developer';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+      padding: const EdgeInsets.fromLTRB(20, 18, 20, 100),
       children: [
         Row(
           children: [
@@ -289,7 +298,7 @@ class _CleanTabPlaceholder extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(24),
+      padding: const EdgeInsets.fromLTRB(24, 24, 24, 100),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -333,12 +342,13 @@ class _CleanTabPlaceholder extends StatelessWidget {
   }
 }
 
-class _DevUpBottomBar extends StatelessWidget {
+class DevUpFloatingNavBar extends StatelessWidget {
   final int currentIndex;
   final String userName;
   final ValueChanged<int> onTap;
 
-  const _DevUpBottomBar({
+  const DevUpFloatingNavBar({
+    super.key,
     required this.currentIndex,
     required this.userName,
     required this.onTap,
@@ -350,85 +360,91 @@ class _DevUpBottomBar extends StatelessWidget {
         ? userName.trim()[0].toUpperCase()
         : 'D';
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        boxShadow: [
-          BoxShadow(
-            color: AppTheme.primaryPurple.withValues(alpha: 0.08),
-            blurRadius: 20,
-            offset: const Offset(0, -6),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(
+              color: AppTheme.primaryPurple.withValues(alpha: 0.12),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppTheme.primaryPurple.withValues(alpha: 0.12),
+                blurRadius: 22,
+                offset: const Offset(0, 8),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _BarTabItem(
-              icon: currentIndex == 0
-                  ? Icons.space_dashboard_rounded
-                  : Icons.space_dashboard_outlined,
-              label: 'Home',
-              selected: currentIndex == 0,
-              onTap: () => onTap(0),
-            ),
-            _BarTabItem(
-              icon: currentIndex == 1
-                  ? Icons.forum_rounded
-                  : Icons.forum_outlined,
-              label: 'Chats',
-              selected: currentIndex == 1,
-              onTap: () => onTap(1),
-            ),
-            _BarTabItem(
-              icon: currentIndex == 2
-                  ? Icons.hub_rounded
-                  : Icons.hub_outlined,
-              label: 'Explore',
-              selected: currentIndex == 2,
-              onTap: () => onTap(2),
-            ),
-            _BarTabItem(
-              icon: currentIndex == 3
-                  ? Icons.bookmarks_rounded
-                  : Icons.bookmarks_outlined,
-              label: 'Saved',
-              selected: currentIndex == 3,
-              onTap: () => onTap(3),
-            ),
-            GestureDetector(
-              onTap: () => onTap(4),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                padding: const EdgeInsets.all(2.5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  border: Border.all(
-                    color: currentIndex == 4
-                        ? AppTheme.primaryPurple
-                        : Colors.transparent,
-                    width: 2,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: [
+              _BarTabItem(
+                icon: currentIndex == 0
+                    ? Icons.space_dashboard_rounded
+                    : Icons.space_dashboard_outlined,
+                label: 'Home',
+                selected: currentIndex == 0,
+                onTap: () => onTap(0),
+              ),
+              _BarTabItem(
+                icon: currentIndex == 1
+                    ? Icons.forum_rounded
+                    : Icons.forum_outlined,
+                label: 'Chats',
+                selected: currentIndex == 1,
+                onTap: () => onTap(1),
+              ),
+              _BarTabItem(
+                icon: currentIndex == 2
+                    ? Icons.hub_rounded
+                    : Icons.hub_outlined,
+                label: 'Explore',
+                selected: currentIndex == 2,
+                onTap: () => onTap(2),
+              ),
+              _BarTabItem(
+                icon: currentIndex == 3
+                    ? Icons.bookmarks_rounded
+                    : Icons.bookmarks_outlined,
+                label: 'Saved',
+                selected: currentIndex == 3,
+                onTap: () => onTap(3),
+              ),
+              GestureDetector(
+                onTap: () => onTap(4),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 220),
+                  padding: const EdgeInsets.all(2.5),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: currentIndex == 4
+                          ? AppTheme.primaryPurple
+                          : Colors.transparent,
+                      width: 2,
+                    ),
                   ),
-                ),
-                child: CircleAvatar(
-                  radius: 15,
-                  backgroundColor: AppTheme.primaryPurple,
-                  child: Text(
-                    initial,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w800,
+                  child: CircleAvatar(
+                    radius: 15,
+                    backgroundColor: AppTheme.primaryPurple,
+                    child: Text(
+                      initial,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -463,7 +479,7 @@ class _BarTabItem extends StatelessWidget {
           color: selected
               ? AppTheme.primaryPurple.withValues(alpha: 0.12)
               : Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(16),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

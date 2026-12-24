@@ -24,7 +24,7 @@ router.post('/register', async (req, res) => {
     if (!name || !emailOrPhone || !username || !password) {
       return res.status(400).json({ error: 'All fields are required.' });
     }
-    if (password.length < 6) {
+    if (String(password).length < 6) {
       return res
         .status(400)
         .json({ error: 'Password must be at least 6 characters.' });
@@ -57,15 +57,19 @@ router.post('/register', async (req, res) => {
         .json({ error: 'That username is already taken.' });
     }
 
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(String(password), 10);
 
     const user = await User.create({
-      name: name.trim(),
+      name: String(name).trim(),
       username: cleanUsername,
       email: isEmail ? cleanContact : undefined,
       phone: isEmail ? undefined : cleanContact,
-      password: hashedPassword,
+      passwordHash: hashedPassword,
     });
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({ error: 'Server JWT_SECRET is not set.' });
+    }
 
     const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {
       expiresIn: '7d',
@@ -110,13 +114,17 @@ router.post('/login', async (req, res) => {
     }
 
     const user = await User.findOne(query);
-    if (!user) {
+    if (!user || !user.passwordHash) {
       return res.status(401).json({ error: 'Invalid credentials.' });
     }
 
-    const isMatch = await bcrypt.compare(password, user.password);
+    const isMatch = await bcrypt.compare(String(password), user.passwordHash);
     if (!isMatch) {
       return res.status(401).json({ error: 'Invalid credentials.' });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      return res.status(500).json({ error: 'Server JWT_SECRET is not set.' });
     }
 
     const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET, {

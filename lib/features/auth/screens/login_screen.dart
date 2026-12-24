@@ -28,6 +28,21 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
+  String _normalizeIdentifier(String input) {
+    final trimmed = input.trim();
+    if (trimmed.contains('@')) {
+      return trimmed.toLowerCase();
+    }
+    if (trimmed.startsWith('+')) {
+      return trimmed;
+    }
+    final digitsOnly = trimmed.replaceAll(RegExp(r'\s+|-'), '');
+    if (RegExp(r'^\d{10}$').hasMatch(digitsOnly)) {
+      return '+1$digitsOnly';
+    }
+    return trimmed.toLowerCase().replaceFirst(RegExp(r'^@+'), '');
+  }
+
   Future<void> _handleLogin() async {
     final rawInput = _phoneOrEmailController.text.trim();
     final password = _passwordController.text;
@@ -39,9 +54,7 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
-    final identifier = (!rawInput.contains('@') && !rawInput.startsWith('+'))
-        ? '+1$rawInput'
-        : rawInput;
+    final identifier = _normalizeIdentifier(rawInput);
 
     setState(() {
       _errorMessage = null;
@@ -54,10 +67,14 @@ class _LoginScreenState extends State<LoginScreen> {
         password: password,
       );
       if (!mounted) return;
+
+      final rawUsername = (result.user['username'] as String?)?.trim();
       final displayName =
       (result.user['name'] as String?)?.trim().isNotEmpty == true
-          ? result.user['name'] as String
-          : ((result.user['username'] as String?) ?? 'Developer');
+          ? (result.user['name'] as String).trim()
+          : ((rawUsername != null && rawUsername.isNotEmpty)
+          ? rawUsername
+          : 'Developer');
 
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
@@ -69,6 +86,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 MaterialPageRoute(
                   builder: (_) => HomeDashboardScreen(
                     userName: displayName,
+                    username: rawUsername,
                     token: result.token,
                   ),
                 ),

@@ -6,8 +6,19 @@ import 'profile_screen.dart';
 
 class ExploreScreen extends StatefulWidget {
   final String? token;
+  final String currentUserName;
+  final String? currentUsername;
+  final int currentTabIndex;
+  final ValueChanged<int>? onSelectTab;
 
-  const ExploreScreen({super.key, this.token});
+  const ExploreScreen({
+    super.key,
+    this.token,
+    this.currentUserName = 'Developer',
+    this.currentUsername,
+    this.currentTabIndex = 2,
+    this.onSelectTab,
+  });
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -19,6 +30,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   List<dynamic> _users = [];
   bool _isLoading = false;
+  bool _hasSearched = false;
   String? _error;
   Timer? _debounce;
 
@@ -26,7 +38,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   void initState() {
     super.initState();
     _searchController.addListener(_onSearchChanged);
-    _fetchUsers('');
   }
 
   @override
@@ -38,20 +49,36 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _onSearchChanged() {
+    final query = _searchController.text.trim();
     _debounce?.cancel();
+
+    if (query.isEmpty) {
+      setState(() {
+        _users = [];
+        _isLoading = false;
+        _hasSearched = false;
+        _error = null;
+      });
+      return;
+    }
+
     _debounce = Timer(const Duration(milliseconds: 350), () {
-      _fetchUsers(_searchController.text);
+      _runSearch(_searchController.text);
     });
   }
 
-  Future<void> _fetchUsers(String query) async {
+  Future<void> _runSearch(String query) async {
+    final clean = query.trim().replaceAll('@', '');
+    if (clean.isEmpty) return;
+
     setState(() {
       _isLoading = true;
+      _hasSearched = true;
       _error = null;
     });
 
     try {
-      final results = await _authService.searchUsers(query);
+      final results = await _authService.searchUsers(clean);
       if (!mounted) return;
       setState(() {
         _users = results;
@@ -61,20 +88,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
       if (!mounted) return;
       setState(() {
         _isLoading = false;
-        _error = 'Could not load developers.';
+        _error = 'Could not search developers.';
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final queryText = _searchController.text.trim();
+
     return Scaffold(
       backgroundColor: const Color(0xFFF8F6FC),
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 18, 20, 12),
               child: Text(
@@ -87,8 +115,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             ),
-
-            // Search Bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Container(
@@ -119,7 +145,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       Icons.search_rounded,
                       color: AppTheme.primaryPurple.withValues(alpha: 0.8),
                     ),
-                    suffixIcon: _searchController.text.isNotEmpty
+                    suffixIcon: queryText.isNotEmpty
                         ? IconButton(
                       icon: const Icon(
                         Icons.close_rounded,
@@ -128,7 +154,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       ),
                       onPressed: () {
                         _searchController.clear();
-                        _fetchUsers('');
+                        setState(() {
+                          _users = [];
+                          _hasSearched = false;
+                          _error = null;
+                        });
                       },
                     )
                         : null,
@@ -141,12 +171,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               ),
             ),
-
             const SizedBox(height: 14),
-
-            // Results List
             Expanded(
-              child: _isLoading
+              child: !_hasSearched
+                  ? const Center(
+                child: Text(
+                  'Type a @username or name to search.',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    color: Color(0xFF8E8E93),
+                  ),
+                ),
+              )
+                  : _isLoading
                   ? const Center(
                 child: CircularProgressIndicator(
                   color: AppTheme.primaryPurple,
@@ -165,7 +202,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   : _users.isEmpty
                   ? const Center(
                 child: Text(
-                  'No developers found.',
+                  'No matching developers found.',
                   style: TextStyle(
                     fontSize: 14,
                     color: Color(0xFF6E6E73),
@@ -173,7 +210,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ),
               )
                   : ListView.separated(
-                padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                padding: const EdgeInsets.fromLTRB(
+                  20,
+                  4,
+                  20,
+                  100,
+                ),
                 itemCount: _users.length,
                 separatorBuilder: (_, __) =>
                 const SizedBox(height: 10),
@@ -186,7 +228,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       (user['name'] as String?)?.trim() ??
                           'Developer';
                   final username =
-                      (user['username'] as String?)?.trim() ?? '';
+                      (user['username'] as String?)?.trim() ??
+                          '';
                   final email =
                   (user['email'] as String?)?.trim();
                   final initial = name.isNotEmpty
@@ -206,6 +249,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               username: username,
                               emailOrContact: email,
                               isSelf: false,
+                              navUserName:
+                              widget.currentUserName,
+                              navTabIndex:
+                              widget.currentTabIndex,
+                              onSelectNavTab: (tabIndex) {
+                                Navigator.of(context).pop();
+                                widget.onSelectTab
+                                    ?.call(tabIndex);
+                              },
                             ),
                           ),
                         );
@@ -216,7 +268,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                           vertical: 12,
                         ),
                         decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius:
+                          BorderRadius.circular(18),
                           border: Border.all(
                             color: AppTheme.primaryPurple
                                 .withValues(alpha: 0.10),
@@ -224,7 +277,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
                         ),
                         child: Row(
                           children: [
-                            // Name & @username on the left
                             Expanded(
                               child: Column(
                                 crossAxisAlignment:
@@ -237,8 +289,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                     TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 15.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: AppTheme.textDark,
+                                      fontWeight:
+                                      FontWeight.w700,
+                                      color:
+                                      AppTheme.textDark,
                                     ),
                                   ),
                                   const SizedBox(height: 2),
@@ -251,16 +305,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
                                     TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color:
-                                      AppTheme.primaryPurple,
+                                      fontWeight:
+                                      FontWeight.w600,
+                                      color: AppTheme
+                                          .primaryPurple,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                             const SizedBox(width: 12),
-                            // Profile picture on the right
                             Container(
                               width: 48,
                               height: 48,

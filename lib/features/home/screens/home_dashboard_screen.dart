@@ -110,12 +110,12 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   final Set<int> _followedCards = {};
 
   static const List<_DevStoryItem> _activeDevs = [
-    _DevStoryItem(name: 'Aarav', handle: 'aarav_dev', online: true, accent: Color(0xFF8B5CF6)),
-    _DevStoryItem(name: 'Maya', handle: 'maya_ui', online: true, accent: Color(0xFFA855F7)),
-    _DevStoryItem(name: 'Rohan', handle: 'rohan_rs', online: true, accent: Color(0xFF6366F1)),
-    _DevStoryItem(name: 'Nisha', handle: 'nisha_ml', online: true, accent: Color(0xFFC084FC)),
-    _DevStoryItem(name: 'Kabir', handle: 'kabir_ops', online: false, accent: Color(0xFF7C3AED)),
-    _DevStoryItem(name: 'Zoya', handle: 'zoya_fl', online: true, accent: Color(0xFF9333EA)),
+    _DevStoryItem(name: 'Aarav', handle: 'aarav_dev', online: true),
+    _DevStoryItem(name: 'Maya', handle: 'maya_ui', online: true),
+    _DevStoryItem(name: 'Rohan', handle: 'rohan_rs', online: true),
+    _DevStoryItem(name: 'Nisha', handle: 'nisha_ml', online: true),
+    _DevStoryItem(name: 'Kabir', handle: 'kabir_ops', online: false),
+    _DevStoryItem(name: 'Zoya', handle: 'zoya_fl', online: true),
   ];
 
   static const List<_LiveSessionCardData> _liveSessions = [
@@ -126,8 +126,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
       durationText: '2m',
       viewersText: '86.54k',
       extraCountText: '+15',
-      topGradient: [Color(0xFF0E7490), Color(0xFF4C1D95), Color(0xFF140D24)],
-      glowColor: Color(0xFF38BDF8),
+      surfaceColor: Color(0xFF1A1622),
     ),
     _LiveSessionCardData(
       creatorName: 'Marina',
@@ -136,30 +135,14 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
       durationText: '2m',
       viewersText: '86.54k',
       extraCountText: '+12',
-      topGradient: [Color(0xFF9F1239), Color(0xFF5B21B6), Color(0xFF140D24)],
-      glowColor: Color(0xFFF472B6),
+      surfaceColor: Color(0xFF1E1829),
     ),
   ];
 
   static const List<_PopularShowcaseData> _popularItems = [
-    _PopularShowcaseData(
-      badgeText: '18th oct',
-      badgeColor: Color(0xFF2563EB),
-      title: 'UI Kit',
-      colors: [Color(0xFFFDE68A), Color(0xFF7C3AED), Color(0xFF1E1035)],
-    ),
-    _PopularShowcaseData(
-      badgeText: '20th oct',
-      badgeColor: Color(0xFF7C3AED),
-      title: 'Realtime Sync',
-      colors: [Color(0xFF1E3A2F), Color(0xFF4C1D95), Color(0xFF120C1E)],
-    ),
-    _PopularShowcaseData(
-      badgeText: '24th oct',
-      badgeColor: Color(0xFF9333EA),
-      title: 'Shader Lab',
-      colors: [Color(0xFF92400E), Color(0xFF6D28D9), Color(0xFF170F26)],
-    ),
+    _PopularShowcaseData(badgeText: '18th oct', title: 'UI Kit'),
+    _PopularShowcaseData(badgeText: '20th oct', title: 'Realtime Sync'),
+    _PopularShowcaseData(badgeText: '24th oct', title: 'Shader Lab'),
   ];
 
   @override
@@ -171,32 +154,20 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
       children: [
-        // Top header bar: purple-lavender star mark + DevUp title + notification + profile avatar
+        // Top header bar
         Row(
           children: [
             Container(
               width: 30,
               height: 30,
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [
-                    Color(0xFF38BDF8),
-                    Color(0xFFC084FC),
-                    AppTheme.primaryPurple,
-                  ],
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: AppTheme.primaryPurple.withValues(alpha: 0.45),
-                    blurRadius: 12,
-                  ),
-                ],
+                color: AppTheme.primaryPurple,
               ),
               child: const Icon(
-                Icons.auto_awesome_rounded,
+                Icons.terminal_rounded,
                 color: Colors.white,
-                size: 17,
+                size: 16,
               ),
             ),
             const SizedBox(width: 10),
@@ -227,11 +198,9 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 height: 38,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFFEDE4FF), Color(0xFF9B6BFF)],
-                  ),
+                  color: AppTheme.primaryPurple,
                   border: Border.all(
-                    color: AppTheme.lavenderTop.withValues(alpha: 0.6),
+                    color: Colors.white.withValues(alpha: 0.25),
                     width: 1.5,
                   ),
                 ),
@@ -239,7 +208,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 child: Text(
                   initial,
                   style: const TextStyle(
-                    color: Color(0xFF180F29),
+                    color: Colors.white,
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                   ),
@@ -251,7 +220,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
 
         const SizedBox(height: 18),
 
-        // Horizontal active developer avatars row with online dot
+        // Horizontal active developer avatars row
         const Text(
           'Your Devs',
           style: TextStyle(
@@ -292,16 +261,9 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                       height: 58,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            dev.accent.withValues(alpha: 0.95),
-                            const Color(0xFF23153C),
-                          ],
-                        ),
+                        color: const Color(0xFF231C30),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.24),
+                          color: Colors.white.withValues(alpha: 0.16),
                           width: 1.5,
                         ),
                       ),
@@ -320,8 +282,8 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                         right: 1,
                         bottom: 1,
                         child: Container(
-                          width: 15,
-                          height: 15,
+                          width: 14,
+                          height: 14,
                           decoration: BoxDecoration(
                             color: const Color(0xFF4ADE80),
                             shape: BoxShape.circle,
@@ -369,7 +331,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
         ),
         const SizedBox(height: 12),
 
-        // Two-column tall cards
+        // Two-column flat dark cards
         SizedBox(
           height: 265,
           child: Row(
@@ -383,246 +345,194 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                     left: index == 0 ? 0 : 6,
                     right: index == _liveSessions.length - 1 ? 0 : 6,
                   ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: item.topGradient,
-                        ),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
-                        ),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: item.surfaceColor,
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.1),
                       ),
-                      child: Stack(
-                        children: [
-                          // Soft ambient highlight
-                          Positioned(
-                            top: 26,
-                            left: 16,
-                            right: 16,
-                            height: 130,
-                            child: Container(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(999),
-                                gradient: RadialGradient(
-                                  colors: [
-                                    item.glowColor.withValues(alpha: 0.34),
-                                    Colors.transparent,
-                                  ],
-                                ),
-                              ),
-                            ),
+                    ),
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Top creator pill
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 6,
                           ),
-
-                          Padding(
-                            padding: const EdgeInsets.all(12),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                // Top glass pill inside card: avatar + name/followers + Follow button
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(22),
-                                  child: BackdropFilter(
-                                    filter: ImageFilter.blur(
-                                      sigmaX: 10,
-                                      sigmaY: 10,
-                                    ),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 6,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFF1A1426)
-                                            .withValues(alpha: 0.68),
-                                        borderRadius: BorderRadius.circular(22),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          CircleAvatar(
-                                            radius: 13,
-                                            backgroundColor:
-                                            AppTheme.primaryPurple,
-                                            child: Text(
-                                              item.creatorName[0],
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w800,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(width: 6),
-                                          Expanded(
-                                            child: Column(
-                                              crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                Text(
-                                                  item.creatorName,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                  TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 11.5,
-                                                    fontWeight: FontWeight.w700,
-                                                    height: 1.1,
-                                                  ),
-                                                ),
-                                                Text(
-                                                  item.followersText,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                  TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    color: Colors.white
-                                                        .withValues(alpha: 0.65),
-                                                    fontSize: 8.5,
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          GestureDetector(
-                                            onTap: () {
-                                              setState(() {
-                                                if (isFollowed) {
-                                                  _followedCards.remove(index);
-                                                } else {
-                                                  _followedCards.add(index);
-                                                }
-                                              });
-                                            },
-                                            child: Container(
-                                              padding: const EdgeInsets.symmetric(
-                                                horizontal: 9,
-                                                vertical: 5,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: isFollowed
-                                                    ? AppTheme.primaryPurple
-                                                    : const Color(0xFF3A3447)
-                                                    .withValues(alpha: 0.9),
-                                                borderRadius:
-                                                BorderRadius.circular(14),
-                                              ),
-                                              child: Text(
-                                                isFollowed
-                                                    ? 'Following'
-                                                    : 'Follow',
-                                                style: TextStyle(
-                                                  color: isFollowed
-                                                      ? Colors.white
-                                                      : const Color(0xFFEAB308),
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-
-                                const Spacer(),
-
-                                // Bold uppercase title
-                                Text(
-                                  item.title,
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF282233),
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 13,
+                                backgroundColor: AppTheme.primaryPurple,
+                                child: Text(
+                                  item.creatorName[0],
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w900,
-                                    height: 1.02,
-                                    letterSpacing: -0.6,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
-
-                                const SizedBox(height: 10),
-
-                                // Bottom LIVE pill + duration + viewers + +15 badge
-                                Row(
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFF97316),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: const Text(
-                                        'LIVE',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w800,
-                                        ),
+                                    Text(
+                                      item.creatorName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        height: 1.1,
                                       ),
                                     ),
-                                    const SizedBox(width: 6),
                                     Text(
-                                      '• ${item.durationText}',
+                                      item.followersText,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color:
-                                        Colors.white.withValues(alpha: 0.75),
-                                        fontSize: 10.5,
+                                        Colors.white.withValues(alpha: 0.6),
+                                        fontSize: 8.5,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
-                                    const SizedBox(width: 5),
-                                    const Icon(
-                                      Icons.person_rounded,
-                                      color: Colors.white,
-                                      size: 12,
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Expanded(
-                                      child: Text(
-                                        item.viewersText,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 10.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 6,
-                                        vertical: 3,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.black.withValues(alpha: 0.55),
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                      child: Text(
-                                        item.extraCountText,
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 9.5,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
                                   ],
                                 ),
-                              ],
-                            ),
+                              ),
+                              GestureDetector(
+                                onTap: () {
+                                  setState(() {
+                                    if (isFollowed) {
+                                      _followedCards.remove(index);
+                                    } else {
+                                      _followedCards.add(index);
+                                    }
+                                  });
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isFollowed
+                                        ? AppTheme.primaryPurple
+                                        : const Color(0xFF3A3447),
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: Text(
+                                    isFollowed ? 'Following' : 'Follow',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
+                        ),
+
+                        const Spacer(),
+
+                        // Bold uppercase title
+                        Text(
+                          item.title,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                            height: 1.02,
+                            letterSpacing: -0.6,
+                          ),
+                        ),
+
+                        const SizedBox(height: 10),
+
+                        // Bottom LIVE pill + duration + viewers + badge
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.primaryPurple,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: const Text(
+                                'LIVE',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              '• ${item.durationText}',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.7),
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            const Icon(
+                              Icons.person_rounded,
+                              color: Colors.white,
+                              size: 12,
+                            ),
+                            const SizedBox(width: 2),
+                            Expanded(
+                              child: Text(
+                                item.viewersText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF282233),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Text(
+                                item.extraCountText,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -633,7 +543,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
 
         const SizedBox(height: 18),
 
-        // Lower section: Popular DevUp builds / showcases
+        // Lower section: Popular DevUp builds
         const Text(
           'Popular DevUp',
           style: TextStyle(
@@ -657,14 +567,10 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 child: Container(
                   width: 124,
                   decoration: BoxDecoration(
+                    color: const Color(0xFF1A1622),
                     borderRadius: BorderRadius.circular(20),
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: pop.colors,
-                    ),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.14),
+                      color: Colors.white.withValues(alpha: 0.1),
                     ),
                   ),
                   padding: const EdgeInsets.all(10),
@@ -679,7 +585,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                             vertical: 3,
                           ),
                           decoration: BoxDecoration(
-                            color: pop.badgeColor,
+                            color: AppTheme.primaryPurple,
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -719,13 +625,11 @@ class _DevStoryItem {
   final String name;
   final String handle;
   final bool online;
-  final Color accent;
 
   const _DevStoryItem({
     required this.name,
     required this.handle,
     required this.online,
-    required this.accent,
   });
 }
 
@@ -736,8 +640,7 @@ class _LiveSessionCardData {
   final String durationText;
   final String viewersText;
   final String extraCountText;
-  final List<Color> topGradient;
-  final Color glowColor;
+  final Color surfaceColor;
 
   const _LiveSessionCardData({
     required this.creatorName,
@@ -746,22 +649,17 @@ class _LiveSessionCardData {
     required this.durationText,
     required this.viewersText,
     required this.extraCountText,
-    required this.topGradient,
-    required this.glowColor,
+    required this.surfaceColor,
   });
 }
 
 class _PopularShowcaseData {
   final String badgeText;
-  final Color badgeColor;
   final String title;
-  final List<Color> colors;
 
   const _PopularShowcaseData({
     required this.badgeText,
-    required this.badgeColor,
     required this.title,
-    required this.colors,
   });
 }
 
@@ -797,7 +695,7 @@ class _CleanTabPlaceholder extends StatelessWidget {
             subtitle,
             style: TextStyle(
               fontSize: 13.5,
-              color: Colors.white.withValues(alpha: 0.72),
+              color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
           Expanded(
@@ -806,16 +704,16 @@ class _CleanTabPlaceholder extends StatelessWidget {
                 width: 84,
                 height: 84,
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryPurple.withValues(alpha: 0.24),
+                  color: const Color(0xFF1F1929),
                   borderRadius: BorderRadius.circular(24),
                   border: Border.all(
-                    color: AppTheme.lavenderTop.withValues(alpha: 0.3),
+                    color: Colors.white.withValues(alpha: 0.12),
                   ),
                 ),
-                child: const Icon(
-                  Icons.auto_awesome_rounded,
+                child: Icon(
+                  icon,
                   size: 38,
-                  color: Color(0xFFD8C7FF),
+                  color: const Color(0xFFD8C7FF),
                 ),
               ),
             ),
@@ -855,18 +753,11 @@ class DevUpFloatingNavBar extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFF282036).withValues(alpha: 0.86),
+                color: const Color(0xFF1E1A26).withValues(alpha: 0.9),
                 borderRadius: BorderRadius.circular(28),
                 border: Border.all(
-                  color: AppTheme.lavenderTop.withValues(alpha: 0.22),
+                  color: Colors.white.withValues(alpha: 0.14),
                 ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.35),
-                    blurRadius: 22,
-                    offset: const Offset(0, 8),
-                  ),
-                ],
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -967,7 +858,7 @@ class _BarTabItem extends StatelessWidget {
         ),
         decoration: BoxDecoration(
           color: selected
-              ? AppTheme.primaryPurple.withValues(alpha: 0.34)
+              ? AppTheme.primaryPurple.withValues(alpha: 0.3)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(16),
         ),

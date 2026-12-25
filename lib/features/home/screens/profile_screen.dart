@@ -93,11 +93,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       extendBody: true,
-      backgroundColor: const Color(0xFF140E21),
+      backgroundColor: const Color(0xFF121017),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Background portrait / Gravatar / DevUp purple-lavender fallback
+          // Clean solid backdrop or Gravatar/avatar image
           _ProfileBackdrop(
             photoUrl: photoUrl,
             initial: _cleanName[0].toUpperCase(),
@@ -106,26 +106,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 setState(() => _bgImageFailed = true);
               }
             },
-          ),
-
-          // Subtle top gradient for crisp top controls
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 130,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    const Color(0xFF120B22).withValues(alpha: 0.55),
-                    Colors.transparent,
-                  ],
-                ),
-              ),
-            ),
           ),
 
           // Top bar: Back (if viewing someone else) + Edit Profile pill
@@ -147,17 +127,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF181129).withValues(alpha: 0.72),
+                        color: const Color(0xFF1A1622).withValues(alpha: 0.8),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.16),
+                          color: Colors.white.withValues(alpha: 0.14),
                         ),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(
-                            Icons.auto_awesome_rounded,
+                            Icons.person_outline_rounded,
                             size: 14,
                             color: Color(0xFFD8C7FF),
                           ),
@@ -174,7 +154,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ),
                   Material(
-                    color: const Color(0xFF14111A).withValues(alpha: 0.88),
+                    color: const Color(0xFF14111A).withValues(alpha: 0.9),
                     borderRadius: BorderRadius.circular(22),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(22),
@@ -187,7 +167,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(22),
                           border: Border.all(
-                            color: AppTheme.lavenderTop.withValues(alpha: 0.35),
+                            color: Colors.white.withValues(alpha: 0.18),
                           ),
                         ),
                         child: const Row(
@@ -217,45 +197,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ),
 
-          // Frosted dark glass card anchored above floating bottom bar
+          // Frosted dark card anchored above floating bottom bar
           Align(
             alignment: Alignment.bottomCenter,
             child: SafeArea(
               bottom: false,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16,
-                  0,
-                  16,
-                  widget.isSelf ? 104 : 104,
-                ),
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(30),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
                     child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(30),
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            const Color(0xFF211638).withValues(alpha: 0.84),
-                            const Color(0xFF120E1A).withValues(alpha: 0.92),
-                          ],
-                        ),
+                        color: const Color(0xFF18141F).withValues(alpha: 0.88),
                         border: Border.all(
-                          color: AppTheme.lavenderTop.withValues(alpha: 0.24),
+                          color: Colors.white.withValues(alpha: 0.12),
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.35),
-                            blurRadius: 28,
-                            offset: const Offset(0, 12),
-                          ),
-                        ],
                       ),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -284,7 +245,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 child: Text(
                                   'See profile',
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.78),
+                                    color: Colors.white.withValues(alpha: 0.72),
                                     fontSize: 12.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -301,7 +262,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.72),
+                                    color: Colors.white.withValues(alpha: 0.68),
                                     fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -316,7 +277,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   _isStarred
                                       ? Icons.star_rounded
                                       : Icons.star_outline_rounded,
-                                  color: Colors.white,
+                                  color: _isStarred
+                                      ? const Color(0xFF14111A)
+                                      : Colors.white,
                                   size: 20,
                                 ),
                               ),
@@ -346,7 +309,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.85),
+                              color: Colors.white.withValues(alpha: 0.82),
                               fontSize: 13.5,
                               height: 1.4,
                             ),
@@ -370,68 +333,44 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                           const SizedBox(height: 18),
-                          // Theme-matched vibrant gradient CTA pill
+                          // Clean solid primary button
                           SizedBox(
                             width: double.infinity,
-                            height: 52,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(26),
-                                gradient: LinearGradient(
-                                  colors: _isFollowing
-                                      ? [
-                                    const Color(0xFF6B46C1),
-                                    AppTheme.primaryPurple,
-                                  ]
-                                      : [
-                                    const Color(0xFF93C5FD),
-                                    const Color(0xFFC084FC),
-                                    AppTheme.primaryPurple,
-                                    const Color(0xFFF472B6),
-                                  ],
+                            height: 50,
+                            child: ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _isFollowing
+                                    ? const Color(0xFF2B2436)
+                                    : AppTheme.primaryPurple,
+                                foregroundColor: Colors.white,
+                                elevation: 0,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(25),
                                 ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: AppTheme.primaryPurple
-                                        .withValues(alpha: 0.35),
-                                    blurRadius: 16,
-                                    offset: const Offset(0, 6),
-                                  ),
-                                ],
                               ),
-                              child: Material(
-                                color: Colors.transparent,
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(26),
-                                  onTap: () => setState(
-                                        () => _isFollowing = !_isFollowing,
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      widget.isSelf
-                                          ? 'Customize Profile'
-                                          : (_isFollowing
-                                          ? 'Following'
-                                          : 'Follow'),
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w800,
-                                        letterSpacing: 0.2,
-                                      ),
-                                    ),
-                                  ),
+                              onPressed: widget.isSelf
+                                  ? _openSettings
+                                  : () => setState(
+                                    () => _isFollowing = !_isFollowing,
+                              ),
+                              child: Text(
+                                widget.isSelf
+                                    ? 'Customize Profile'
+                                    : (_isFollowing ? 'Following' : 'Follow'),
+                                style: const TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 10),
+                          const SizedBox(height: 12),
                           Center(
                             child: Container(
-                              width: 44,
+                              width: 40,
                               height: 4,
                               decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.35),
+                                color: Colors.white.withValues(alpha: 0.25),
                                 borderRadius: BorderRadius.circular(4),
                               ),
                             ),
@@ -488,37 +427,23 @@ class _ProfileBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Default purple/lavender backdrop
+        // Flat minimal dark-purple fallback instead of multi-stop gradient
         Container(
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: [
-                Color(0xFFEDE4FF),
-                Color(0xFFCBB6FA),
-                Color(0xFF7C3AED),
-                Color(0xFF23153C),
-              ],
-              stops: [0.0, 0.35, 0.72, 1.0],
-            ),
-          ),
+          color: const Color(0xFF1F1929),
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: const EdgeInsets.only(top: 120),
+            padding: const EdgeInsets.only(top: 130),
             child: Text(
               initial,
               style: TextStyle(
                 fontSize: 168,
                 fontWeight: FontWeight.w900,
-                color: Colors.white.withValues(alpha: 0.22),
+                color: Colors.white.withValues(alpha: 0.08),
                 height: 1.0,
               ),
             ),
           ),
         ),
-
-        // Existing Gravatar / avatar image when available
         if (photoUrl != null)
           Image.network(
             photoUrl!,
@@ -545,7 +470,7 @@ class _TopCircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFF14111A).withValues(alpha: 0.78),
+      color: const Color(0xFF14111A).withValues(alpha: 0.84),
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -580,11 +505,9 @@ class _GlassActionCircle extends StatelessWidget {
         height: 38,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: filled
-              ? Colors.white
-              : AppTheme.primaryPurple.withValues(alpha: 0.32),
+          color: filled ? Colors.white : const Color(0xFF2B2436),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.28),
+            color: Colors.white.withValues(alpha: 0.16),
           ),
         ),
         alignment: Alignment.center,
@@ -620,7 +543,7 @@ class _StatBlock extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.65),
+            color: Colors.white.withValues(alpha: 0.62),
             fontSize: 12,
             fontWeight: FontWeight.w500,
           ),

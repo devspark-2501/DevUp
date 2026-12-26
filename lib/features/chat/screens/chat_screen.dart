@@ -30,7 +30,7 @@ class _ChatScreenState extends State<ChatScreen> {
   io.Socket? _socket;
   String? _conversationId;
   String? _myUserId;
-  final List> _messages = [];
+  final List _messages = [];
   bool _isLoading = true;
 
   @override
@@ -249,7 +249,11 @@ class _ChatScreenState extends State<ChatScreen> {
                   CircleAvatar(
                     backgroundColor: AppTheme.primaryPurple,
                     child: IconButton(
-                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      icon: const Icon(
+                        Icons.send_rounded,
+                        color: Colors.white,
+                        size: 18,
+                      ),
                       onPressed: _sendMessage,
                     ),
                   ),

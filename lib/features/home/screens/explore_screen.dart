@@ -224,6 +224,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   final user = raw is Map
                       ? Map<String, dynamic>.from(raw)
                       : <String, dynamic>{};
+                  final targetId =
+                  (user['_id'] ?? user['id'])
+                      ?.toString()
+                      .trim();
                   final name =
                       (user['name'] as String?)?.trim() ??
                           'Developer';
@@ -248,6 +252,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               userName: name,
                               username: username,
                               emailOrContact: email,
+                              targetUserId: targetId,
+                              token: widget.token,
                               isSelf: false,
                               navUserName:
                               widget.currentUserName,
@@ -320,14 +326,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                               height: 48,
                               decoration: const BoxDecoration(
                                 shape: BoxShape.circle,
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: [
-                                    Color(0xFF9B6BFF),
-                                    AppTheme.primaryPurple,
-                                  ],
-                                ),
+                                color: AppTheme.primaryPurple,
                               ),
                               alignment: Alignment.center,
                               child: Text(

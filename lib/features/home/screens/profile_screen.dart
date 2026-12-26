@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
+import '../../chat/screens/chat_screen.dart';
 import 'home_dashboard_screen.dart';
 import 'profile_settings_screen.dart';
 
@@ -12,6 +13,8 @@ class ProfileScreen extends StatefulWidget {
   final String? emailOrContact;
   final String? avatarUrl;
   final String? bio;
+  final String? targetUserId;
+  final String? token;
   final int followersCount;
   final int followingCount;
   final int creationsCount;
@@ -27,6 +30,8 @@ class ProfileScreen extends StatefulWidget {
     this.emailOrContact,
     this.avatarUrl,
     this.bio,
+    this.targetUserId,
+    this.token,
     this.followersCount = 521,
     this.followingCount = 345,
     this.creationsCount = 64,
@@ -83,6 +88,30 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  void _openChat() {
+    final token = widget.token;
+    final targetId = widget.targetUserId;
+    if (token == null || token.isEmpty || targetId == null || targetId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in again so your session token is active for chat.'),
+        ),
+      );
+      return;
+    }
+
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChatScreen(
+          token: token,
+          targetUserId: targetId,
+          targetUserName: _cleanName,
+          targetUsername: _cleanHandle,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final bioText = (widget.bio != null && widget.bio!.trim().isNotEmpty)
@@ -97,7 +126,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: Stack(
         fit: StackFit.expand,
         children: [
-          // Clean solid backdrop or Gravatar/avatar image
           _ProfileBackdrop(
             photoUrl: photoUrl,
             initial: _cleanName[0].toUpperCase(),
@@ -107,8 +135,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               }
             },
           ),
-
-          // Top bar: Back (if viewing someone else) + Edit Profile pill
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(18, 12, 18, 0),
@@ -196,8 +222,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
           ),
-
-          // Frosted dark card anchored above floating bottom bar
           Align(
             alignment: Alignment.bottomCenter,
             child: SafeArea(
@@ -286,15 +310,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const SizedBox(width: 10),
                               _GlassActionCircle(
                                 filled: true,
-                                onTap: () {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        'Direct messaging with @$_cleanHandle coming up.',
-                                      ),
-                                    ),
-                                  );
-                                },
+                                onTap: _openChat,
                                 child: const Icon(
                                   Icons.mail_outline_rounded,
                                   color: Color(0xFF14111A),
@@ -333,7 +349,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ],
                           ),
                           const SizedBox(height: 18),
-                          // Clean solid primary button
                           SizedBox(
                             width: double.infinity,
                             height: 50,
@@ -398,6 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 builder: (_) => HomeDashboardScreen(
                   userName: widget.navUserName ?? _cleanName,
                   username: widget.username,
+                  token: widget.token,
                   initialIndex: index,
                 ),
               ),
@@ -427,7 +443,6 @@ class _ProfileBackdrop extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Flat minimal dark-purple fallback instead of multi-stop gradient
         Container(
           color: const Color(0xFF1F1929),
           alignment: Alignment.topCenter,

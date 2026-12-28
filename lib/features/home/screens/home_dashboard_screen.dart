@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
+import 'chats_history_tab.dart';
 import 'explore_screen.dart';
 import 'profile_screen.dart';
 
@@ -43,10 +44,9 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         onOpenSaved: () => setState(() => _currentIndex = 3),
         onOpenProfile: () => setState(() => _currentIndex = 4),
       ),
-      const _CleanTabPlaceholder(
-        title: 'Messages',
-        subtitle: 'Search by @username and start chatting directly.',
-        icon: Icons.forum_rounded,
+      ChatsHistoryTab(
+        token: widget.token,
+        onGoExplore: () => setState(() => _currentIndex = 2),
       ),
       ExploreScreen(
         token: widget.token,
@@ -814,7 +814,7 @@ class DevUpFloatingNavBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),A
+                  ),
                 ],
               ),
             ),

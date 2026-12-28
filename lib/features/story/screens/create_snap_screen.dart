@@ -1,17 +1,23 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
 import '../models/snap_story.dart';
 
 class CreateSnapScreen extends StatefulWidget {
   final String authorName;
   final String? authorHandle;
+  final String? token;
 
   const CreateSnapScreen({
     super.key,
     required this.authorName,
     this.authorHandle,
+    this.token,
   });
 
   @override
@@ -44,7 +50,8 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
   Color _canvasColor = const Color(0xFF1A1426);
   bool _editingTextColor = true;
   Uint8List? _pastedImageBytes;
-  Offset _textOffset = const Offset(0, 0);
+  Offset _textOffset = Offset.zero;
+  bool _isPosting = false;
 
   @override
   void dispose() {
@@ -59,9 +66,14 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
         withData: true,
       );
       if (res == null || res.files.isEmpty) return;
+
       final file = res.files.first;
-      final bytes = file.bytes ?? await file.readAsBytes();
-      if (!mounted) return;
+      Uint8List? bytes = file.bytes;
+      if (bytes == null && file.path != null && file.path!.isNotEmpty) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+
+      if (!mounted || bytes == null) return;
       setState(() => _pastedImageBytes = bytes);
     } catch (_) {
       if (!mounted) return;
@@ -71,7 +83,9 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
     }
   }
 
-  void _postSnap() {
+  Future<void> _postSnap() async {
+    if (_isPosting) return;
+
     final caption = _captionController.text.trim();
     if (caption.isEmpty && _pastedImageBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -80,9 +94,7 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
       return;
     }
 
-    final cleanHandle =
-    (widget.authorHandle ?? '').replaceAll('@', '').trim();
-
+    final cleanHandle = (widget.authorHandle ?? '').replaceAll('@', '').trim();
     final snap = SnapStory(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       authorName: widget.authorName.trim().isNotEmpty
@@ -96,6 +108,28 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
       createdAt: DateTime.now(),
     );
 
+    final token = widget.token;
+    if (token != null && token.isNotEmpty) {
+      setState(() => _isPosting = true);
+      try {
+        await http
+            .post(
+          Uri.parse('${ApiConstants.baseUrl}/users/me/snaps'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $token',
+          },
+          body: jsonEncode(snap.toJson()),
+        )
+            .timeout(const Duration(seconds: 10));
+      } catch (_) {
+        // Still return snap locally if offline.
+      } finally {
+        if (mounted) setState(() => _isPosting = false);
+      }
+    }
+
+    if (!mounted) return;
     Navigator.of(context).pop(snap);
   }
 
@@ -133,7 +167,7 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 10),
             child: TextButton(
-              onPressed: _postSnap,
+              onPressed: _isPosting ? null : _postSnap,
               child: const Text(
                 'Share',
                 style: TextStyle(
@@ -256,8 +290,10 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                       const SizedBox(width: 10),
                       OutlinedButton.icon(
                         onPressed: _pickImageFromGallery,
-                        icon: const Icon(Icons.add_photo_alternate_rounded,
-                            size: 16),
+                        icon: const Icon(
+                          Icons.add_photo_alternate_rounded,
+                          size: 16,
+                        ),
                         label: const Text('Gallery'),
                         style: OutlinedButton.styleFrom(
                           foregroundColor: const Color(0xFFD8C7FF),
@@ -274,11 +310,12 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: activeColors.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 10),
+                      separatorBuilder: (context, index) =>
+                      const SizedBox(width: 10),
                       itemBuilder: (context, index) {
                         final color = activeColors[index];
-                        final selected = color.toARGB32() ==
-                            currentColor.toARGB32();
+                        final selected =
+                            color.toARGB32() == currentColor.toARGB32();
                         return GestureDetector(
                           onTap: () {
                             setState(() {

@@ -19,7 +19,7 @@ function requireAuth(req, res, next) {
   }
 }
 
-// GET /api/chats -> list saved conversations for current user
+// GET /api/chats -> list saved conversations + unread count for current user
 router.get('/', requireAuth, async (req, res) => {
   try {
     const conversations = await Conversation.find({
@@ -29,24 +29,32 @@ router.get('/', requireAuth, async (req, res) => {
       .populate('participants', 'name username email')
       .lean();
 
-    const formatted = conversations.map((conv) => {
-      const otherUser = (conv.participants || []).find(
-        (p) => String(p._id) !== String(req.userId)
-      );
-      return {
-        conversationId: String(conv._id),
-        lastMessage: conv.lastMessage || '',
-        updatedAt: conv.updatedAt,
-        targetUser: otherUser
-          ? {
-              _id: String(otherUser._id),
-              name: otherUser.name || 'Developer',
-              username: otherUser.username || '',
-              email: otherUser.email || '',
-            }
-          : null,
-      };
-    });
+    const formatted = await Promise.all(
+      conversations.map(async (conv) => {
+        const otherUser = (conv.participants || []).find(
+          (p) => String(p._id) !== String(req.userId)
+        );
+        const unreadCount = await Message.countDocuments({
+          conversationId: conv._id,
+          senderId: { $ne: req.userId },
+          seen: { $ne: true },
+        });
+        return {
+          conversationId: String(conv._id),
+          lastMessage: conv.lastMessage || '',
+          unreadCount,
+          updatedAt: conv.updatedAt,
+          targetUser: otherUser
+            ? {
+                _id: String(otherUser._id),
+                name: otherUser.name || 'Developer',
+                username: otherUser.username || '',
+                email: otherUser.email || '',
+              }
+            : null,
+        };
+      })
+    );
 
     res.json({ conversations: formatted });
   } catch (err) {
@@ -72,6 +80,15 @@ router.post('/open', requireAuth, async (req, res) => {
         participants: [req.userId, targetUserId],
       });
     }
+
+    await Message.updateMany(
+      {
+        conversationId: conversation._id,
+        senderId: { $ne: req.userId },
+        seen: { $ne: true },
+      },
+      { $set: { seen: true } }
+    );
 
     const messages = await Message.find({ conversationId: conversation._id })
       .sort({ createdAt: 1 })

@@ -18,6 +18,16 @@ class SavedAccount {
   });
 }
 
+class BlockedUser {
+  final String name;
+  final String username;
+
+  const BlockedUser({
+    required this.name,
+    required this.username,
+  });
+}
+
 class ProfileSettingsScreen extends StatefulWidget {
   final String userName;
   final String? username;
@@ -26,7 +36,7 @@ class ProfileSettingsScreen extends StatefulWidget {
   final String? avatarUrl;
   final String? token;
   final List<SavedAccount>? savedAccounts;
-  final List>? blockedUsers;
+  final List<BlockedUser>? blockedUsers;
 
   const ProfileSettingsScreen({
     super.key,
@@ -52,7 +62,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
   bool _notificationsEnabled = true;
 
   late List<SavedAccount> _accounts;
-  late List> _blockedUsers;
+  late List<BlockedUser> _blockedUsers;
 
   @override
   void initState() {
@@ -78,7 +88,7 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
     ];
 
     _blockedUsers = widget.blockedUsers != null
-        ? List>.from(widget.blockedUsers!)
+        ? List<BlockedUser>.from(widget.blockedUsers!)
         : [];
   }
 
@@ -328,7 +338,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
               children: [
-                // Profile summary card
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
@@ -390,7 +399,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 22),
                 const _SectionLabel('PROFILE'),
                 const SizedBox(height: 8),
@@ -400,7 +408,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   subtitle: 'Name, @username, bio, and profile picture',
                   onTap: _openEditProfile,
                 ),
-
                 const SizedBox(height: 22),
                 const _SectionLabel('ACCOUNTS'),
                 const SizedBox(height: 8),
@@ -417,7 +424,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                   subtitle: 'Sign in with another DevUp account',
                   onTap: _openAddAccount,
                 ),
-
                 const SizedBox(height: 22),
                 const _SectionLabel('PREFERENCES'),
                 const SizedBox(height: 8),
@@ -462,7 +468,9 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                               ),
                             ),
                             Text(
-                              _notificationsEnabled ? 'Allowed on device' : 'Muted',
+                              _notificationsEnabled
+                                  ? 'Allowed on device'
+                                  : 'Muted',
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.6),
                                 fontSize: 12,
@@ -482,7 +490,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
                     ],
                   ),
                 ),
-
                 const SizedBox(height: 22),
                 const _SectionLabel('PRIVACY'),
                 const SizedBox(height: 8),
@@ -497,8 +504,6 @@ class _ProfileSettingsScreenState extends State<ProfileSettingsScreen> {
               ],
             ),
           ),
-
-          // Bottom Log Out button
           SafeArea(
             top: false,
             child: Padding(
@@ -559,194 +564,25 @@ class _SectionLabel extends StatelessWidget {
 }
 
 class _SettingsTile extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
+final IconData icon;
+final String title;
+final String subtitle;
+final VoidCallback onTap;
 
-  const _SettingsTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
+const _SettingsTile({
+required this.icon,
+required this.title,
+required this.subtitle,
+required this.onTap,
+});
 
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFF18141F),
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(18),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF282233),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(icon, color: Colors.white, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.6),
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(
-                Icons.chevron_right_rounded,
-                color: Color(0xFF8E8E93),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BlockedUsersScreen extends StatefulWidget {
-  final List> blockedUsers;
-  final ValueChanged<int> onUnblock;
-
-  const _BlockedUsersScreen({
-    required this.blockedUsers,
-    required this.onUnblock,
-  });
-
-  @override
-  State<_BlockedUsersScreen> createState() => _BlockedUsersScreenState();
-}
-
-class _BlockedUsersScreenState extends State<_BlockedUsersScreen> {
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0E0B14),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0E0B14),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new_rounded, size: 19),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Blocked Users',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-        ),
-      ),
-      body: widget.blockedUsers.isEmpty
-          ? Center(
-        child: Text(
-          "You haven't blocked anyone.",
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.62),
-            fontSize: 14,
-          ),
-        ),
-      )
-          : ListView.separated(
-        padding: const EdgeInsets.all(18),
-        itemCount: widget.blockedUsers.length,
-        separatorBuilder: (_, __) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final user = widget.blockedUsers[index];
-          final name = user['name'] ?? 'Developer';
-          final username = user['username'] ?? '';
-          return Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 14,
-              vertical: 12,
-            ),
-            decoration: BoxDecoration(
-              color: const Color(0xFF18141F),
-              borderRadius: BorderRadius.circular(18),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.08),
-              ),
-            ),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: const Color(0xFF282233),
-                  child: Text(
-                    name.isNotEmpty ? name[0].toUpperCase() : 'D',
-                    style: const TextStyle(color: Colors.white),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (username.isNotEmpty)
-                        Text(
-                          '@$username',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
-                            fontSize: 12,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    widget.onUnblock(index);
-                    setState(() {});
-                  },
-                  child: const Text(
-                    'Unblock',
-                    style: TextStyle(
-                      color: Color(0xFFD8C7FF),
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-}
+@override
+Widget build(BuildContext context) {
+return Material(
+color: const Color(0xFF18141F),
+borderRadius: BorderRadius.circular(18),
+child: InkWell(
+borderRadius: BorderRadius.circular(18),
+onTap: onTap,
+child: Container(
+padding: const EdgeInsets.symmetric(

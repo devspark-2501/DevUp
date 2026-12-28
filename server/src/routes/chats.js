@@ -2,10 +2,10 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
+const User = require('../models/User');
 
 const router = express.Router();
 
-// Simple inline auth check (or use your existing authMiddleware)
 function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : null;
@@ -20,7 +20,43 @@ function requireAuth(req, res, next) {
   }
 }
 
-// POST /api/chats/open  { targetUserId }
+// GET /api/chats -> list conversations for current user
+router.get('/', requireAuth, async (req, res) => {
+  try {
+    const conversations = await Conversation.find({
+      participants: req.userId,
+    })
+      .sort({ updatedAt: -1 })
+      .populate('participants', 'name username email')
+      .lean();
+
+    const formatted = conversations.map((conv) => {
+      const otherUser = (conv.participants || []).find(
+        (p) => String(p._id) !== String(req.userId)
+      );
+      return {
+        conversationId: String(conv._id),
+        lastMessage: conv.lastMessage || '',
+        updatedAt: conv.updatedAt,
+        targetUser: otherUser
+          ? {
+              _id: String(otherUser._id),
+              name: otherUser.name || 'Developer',
+              username: otherUser.username || '',
+              email: otherUser.email || '',
+            }
+          : null,
+      };
+    });
+
+    res.json({ conversations: formatted });
+  } catch (err) {
+    console.error('List chats error:', err.message);
+    res.status(500).json({ error: 'Failed to load chats' });
+  }
+});
+
+// POST /api/chats/open -> { targetUserId }
 router.post('/open', requireAuth, async (req, res) => {
   try {
     const { targetUserId } = req.body;

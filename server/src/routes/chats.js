@@ -1,105 +1,68 @@
-const express = require('express');
-const jwt = require('jsonwebtoken');
-const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
+const Conversation = require('../models/Conversation');
 
-const router = express.Router();
+module.exports = function registerChatHandlers(io) {
+  io.on('connection', (socket) => {
+    console.log('Socket connected:', socket.userId);
 
-function requireAuth(req, res, next) {
-  const header = req.headers.authorization || '';
-  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
-  if (!token) return res.status(401).json({ error: 'Unauthorized' });
-
-  try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.userId = decoded.userId;
-    next();
-  } catch {
-    res.status(401).json({ error: 'Invalid token' });
-  }
-}
-
-// GET /api/chats -> list saved conversations + unread count for current user
-router.get('/', requireAuth, async (req, res) => {
-  try {
-    const conversations = await Conversation.find({
-      participants: req.userId,
-    })
-      .sort({ updatedAt: -1 })
-      .populate('participants', 'name username email')
-      .lean();
-
-    const formatted = await Promise.all(
-      conversations.map(async (conv) => {
-        const otherUser = (conv.participants || []).find(
-          (p) => String(p._id) !== String(req.userId)
-        );
-        const unreadCount = await Message.countDocuments({
-          conversationId: conv._id,
-          senderId: { $ne: req.userId },
-          seen: { $ne: true },
-        });
-        return {
-          conversationId: String(conv._id),
-          lastMessage: conv.lastMessage || '',
-          unreadCount,
-          updatedAt: conv.updatedAt,
-          targetUser: otherUser
-            ? {
-                _id: String(otherUser._id),
-                name: otherUser.name || 'Developer',
-                username: otherUser.username || '',
-                email: otherUser.email || '',
-              }
-            : null,
-        };
-      })
-    );
-
-    res.json({ conversations: formatted });
-  } catch (err) {
-    console.error('List chats error:', err.message);
-    res.status(500).json({ error: 'Failed to load chats' });
-  }
-});
-
-// POST /api/chats/open -> { targetUserId }
-router.post('/open', requireAuth, async (req, res) => {
-  try {
-    const { targetUserId } = req.body;
-    if (!targetUserId) {
-      return res.status(400).json({ error: 'targetUserId is required' });
-    }
-
-    let conversation = await Conversation.findOne({
-      participants: { $all: [req.userId, targetUserId] },
+    socket.on('join_conversation', (conversationId) => {
+      if (conversationId) {
+        socket.join(String(conversationId));
+      }
     });
 
-    if (!conversation) {
-      conversation = await Conversation.create({
-        participants: [req.userId, targetUserId],
-      });
-    }
+    socket.on('mark_seen', async ({ conversationId }) => {
+      if (!conversationId) return;
+      try {
+        await Message.updateMany(
+          {
+            conversationId,
+            senderId: { $ne: socket.userId },
+            seen: { $ne: true },
+          },
+          { $set: { seen: true } }
+        );
+        io.to(String(conversationId)).emit('messages_seen', {
+          conversationId: String(conversationId),
+          readerId: String(socket.userId),
+        });
+      } catch (err) {
+        console.error('mark_seen error:', err.message);
+      }
+    });
 
-    await Message.updateMany(
-      {
-        conversationId: conversation._id,
-        senderId: { $ne: req.userId },
-        seen: { $ne: true },
-      },
-      { $set: { seen: true } }
-    );
+    socket.on('send_message', async ({ conversationId, text }) => {
+      const cleanText = String(text || '').trim();
+      if (!conversationId || !cleanText) return;
 
-    const messages = await Message.find({ conversationId: conversation._id })
-      .sort({ createdAt: 1 })
-      .limit(100)
-      .lean();
+      try {
+        const message = await Message.create({
+          conversationId,
+          senderId: socket.userId,
+          text: cleanText,
+          seen: false,
+        });
 
-    res.json({ conversationId: conversation._id, messages });
-  } catch (err) {
-    console.error('Open chat error:', err.message);
-    res.status(500).json({ error: 'Failed to open chat' });
-  }
-});
+        await Conversation.findByIdAndUpdate(conversationId, {
+          lastMessage: cleanText,
+          updatedAt: new Date(),
+        });
 
-module.exports = router;
+        io.to(String(conversationId)).emit('new_message', {
+          _id: message._id,
+          conversationId: String(conversationId),
+          senderId: String(socket.userId),
+          text: message.text,
+          seen: false,
+          createdAt: message.createdAt,
+        });
+      } catch (err) {
+        console.error('send_message error:', err.message);
+      }
+    });
+
+    socket.on('disconnect', () => {
+      console.log('Socket disconnected:', socket.userId);
+    });
+  });
+};

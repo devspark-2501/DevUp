@@ -3,16 +3,27 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
+import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
 
 class ChatsHistoryTab extends StatefulWidget {
   final String? token;
   final VoidCallback onGoExplore;
+  final Set<String> savedContactIds;
+  final Map<String, ChatMetalTheme> chatThemes;
+  final void Function(String userId, bool saved)? onSavedChanged;
+  final void Function(String userId, ChatMetalTheme theme)? onThemeChanged;
+  final ValueChanged<int>? onUnreadTotalChanged;
 
   const ChatsHistoryTab({
     super.key,
     required this.token,
     required this.onGoExplore,
+    this.savedContactIds = const {},
+    this.chatThemes = const {},
+    this.onSavedChanged,
+    this.onThemeChanged,
+    this.onUnreadTotalChanged,
   });
 
   @override
@@ -46,6 +57,13 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
         final rawList = data is Map && data['conversations'] is List
             ? data['conversations'] as List
             : const [];
+        int unreadSum = 0;
+        for (final c in rawList) {
+          if (c is Map) {
+            unreadSum += (c['unreadCount'] as num?)?.toInt() ?? 0;
+          }
+        }
+        widget.onUnreadTotalChanged?.call(unreadSum);
         setState(() {
           _chats
             ..clear()
@@ -125,9 +143,8 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
               separatorBuilder: (context, index) =>
               const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final conv = _chats[index] is Map
-                    ? _chats[index] as Map
-                    : const {};
+                final conv =
+                _chats[index] is Map ? _chats[index] as Map : const {};
                 final target = conv['targetUser'] is Map
                     ? conv['targetUser'] as Map
                     : const {};
@@ -141,9 +158,14 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                 (target['_id']?.toString() ?? '').trim();
                 final lastMsg =
                 (conv['lastMessage']?.toString() ?? '').trim();
+                final unreadCount =
+                    (conv['unreadCount'] as num?)?.toInt() ?? 0;
+                final isUnread = unreadCount > 0;
 
                 return Material(
-                  color: const Color(0xFF18141F),
+                  color: isUnread
+                      ? const Color(0xFF261A38)
+                      : const Color(0xFF18141F),
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
@@ -158,6 +180,12 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                             targetUserId: targetId,
                             targetUserName: name,
                             targetUsername: handle,
+                            initialSaved: widget.savedContactIds
+                                .contains(targetId),
+                            initialTheme: widget.chatThemes[targetId] ??
+                                ChatMetalTheme.purple,
+                            onSavedChanged: widget.onSavedChanged,
+                            onThemeChanged: widget.onThemeChanged,
                           ),
                         ),
                       );
@@ -168,8 +196,10 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color:
-                          Colors.white.withValues(alpha: 0.08),
+                          color: isUnread
+                              ? const Color(0xFF9F67FF)
+                              : Colors.white.withValues(alpha: 0.08),
+                          width: isUnread ? 1.3 : 1,
                         ),
                       ),
                       child: Row(
@@ -198,7 +228,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                                   style: const TextStyle(
                                     color: Colors.white,
                                     fontSize: 15,
-                                    fontWeight: FontWeight.w700,
+                                    fontWeight: FontWeight.w800,
                                   ),
                                 ),
                                 const SizedBox(height: 2),
@@ -211,18 +241,43 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: Colors.white
+                                    color: isUnread
+                                        ? const Color(0xFFE9D8FF)
+                                        : Colors.white
                                         .withValues(alpha: 0.65),
                                     fontSize: 12.5,
+                                    fontWeight: isUnread
+                                        ? FontWeight.w700
+                                        : FontWeight.w400,
                                   ),
                                 ),
                               ],
                             ),
                           ),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            color: Color(0xFF8E8E93),
-                          ),
+                          if (isUnread)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: const BoxDecoration(
+                                color: Color(0xFFEF4444),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                '$unreadCount',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            )
+                          else
+                            const Icon(
+                              Icons.chevron_right_rounded,
+                              color: Color(0xFF8E8E93),
+                            ),
                         ],
                       ),
                     ),

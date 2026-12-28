@@ -814,7 +814,7 @@ class DevUpFloatingNavBar extends StatelessWidget {
                         ),
                       ),
                     ),
-                  ),
+                  ),A
                 ],
               ),
             ),

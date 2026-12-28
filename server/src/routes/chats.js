@@ -2,7 +2,6 @@ const express = require('express');
 const jwt = require('jsonwebtoken');
 const Conversation = require('../models/Conversation');
 const Message = require('../models/Message');
-const User = require('../models/User');
 
 const router = express.Router();
 
@@ -20,7 +19,7 @@ function requireAuth(req, res, next) {
   }
 }
 
-// GET /api/chats -> list conversations for current user
+// GET /api/chats -> list saved conversations for current user
 router.get('/', requireAuth, async (req, res) => {
   try {
     const conversations = await Conversation.find({

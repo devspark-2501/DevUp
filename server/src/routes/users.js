@@ -1,7 +1,23 @@
 const express = require('express');
+const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 
 const router = express.Router();
+
+function requireAuth(req, res, next) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  if (!token) return res.status(401).json({ error: 'Unauthorized' });
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.userId = decoded.userId;
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid token' });
+  }
+}
 
 // GET /api/users/check-username?username=tanush_dev
 router.get('/check-username', async (req, res) => {
@@ -30,6 +46,51 @@ router.get('/check-username', async (req, res) => {
   }
 });
 
+// GET /api/users/me/notifications
+router.get('/me/notifications', requireAuth, async (req, res) => {
+  try {
+    const me = await User.findById(req.userId).select('notifications').lean();
+    const list = Array.isArray(me?.notifications)
+      ? [...me.notifications].reverse()
+      : [];
+    res.json({ notifications: list });
+  } catch (err) {
+    console.error('Notifications error:', err.message);
+    res.status(500).json({ error: 'Failed to fetch notifications' });
+  }
+});
+
+// DELETE /api/users/me/followers/:followerId -> remove follower
+router.delete('/me/followers/:followerId', requireAuth, async (req, res) => {
+  try {
+    const myId = String(req.userId);
+    const followerId = String(req.params.followerId);
+
+    const [me, follower] = await Promise.all([
+      User.findById(myId),
+      User.findById(followerId),
+    ]);
+
+    if (me) {
+      me.followers = (me.followers || []).filter(
+        (id) => String(id) !== followerId
+      );
+      await me.save();
+    }
+    if (follower) {
+      follower.following = (follower.following || []).filter(
+        (id) => String(id) !== myId
+      );
+      await follower.save();
+    }
+
+    res.json({ removed: true, followersCount: me ? me.followers.length : 0 });
+  } catch (err) {
+    console.error('Remove follower error:', err.message);
+    res.status(500).json({ error: 'Failed to remove follower' });
+  }
+});
+
 // GET /api/users?search=tanush
 router.get('/', async (req, res) => {
   try {
@@ -47,14 +108,144 @@ router.get('/', async (req, res) => {
       : {};
 
     const users = await User.find(filter)
-      .select('name username email')
+      .select('name username email avatarUrl bio followers following')
       .limit(25)
       .lean();
 
-    res.json({ users });
+    const formatted = users.map((u) => ({
+      ...u,
+      followersCount: Array.isArray(u.followers) ? u.followers.length : 0,
+      followingCount: Array.isArray(u.following) ? u.following.length : 0,
+    }));
+
+    res.json({ users: formatted });
   } catch (err) {
     console.error('Search users error:', err.message);
     res.status(500).json({ error: 'Failed to search users' });
+  }
+});
+
+// GET /api/users/:id/profile
+router.get('/:id/profile', async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+
+    const header = req.headers.authorization || '';
+    const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+    let viewerId = null;
+    if (token && process.env.JWT_SECRET) {
+      try {
+        const decoded = jwt.verify(token, process.env.JWT_SECRET);
+        viewerId = String(decoded.userId || '');
+      } catch {
+        viewerId = null;
+      }
+    }
+
+    const user = await User.findById(id)
+      .select('name username email avatarUrl bio followers following')
+      .populate('followers', 'name username avatarUrl')
+      .populate('following', 'name username avatarUrl')
+      .lean();
+
+    if (!user) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const followersList = Array.isArray(user.followers) ? user.followers : [];
+    const followingList = Array.isArray(user.following) ? user.following : [];
+
+    res.json({
+      user: {
+        _id: String(user._id),
+        name: user.name || 'Developer',
+        username: user.username || '',
+        email: user.email || '',
+        avatarUrl: user.avatarUrl || '',
+        bio: user.bio || '',
+        followersCount: followersList.length,
+        followingCount: followingList.length,
+        isFollowing: viewerId
+          ? followersList.some((f) => String(f._id) === viewerId)
+          : false,
+        followers: followersList.map((f) => ({
+          _id: String(f._id),
+          name: f.name || 'Developer',
+          username: f.username || '',
+          avatarUrl: f.avatarUrl || '',
+        })),
+        following: followingList.map((f) => ({
+          _id: String(f._id),
+          name: f.name || 'Developer',
+          username: f.username || '',
+          avatarUrl: f.avatarUrl || '',
+        })),
+      },
+    });
+  } catch (err) {
+    console.error('Get user profile error:', err.message);
+    res.status(500).json({ error: 'Failed to load profile' });
+  }
+});
+
+// POST /api/users/:id/follow
+router.post('/:id/follow', requireAuth, async (req, res) => {
+  try {
+    const targetId = req.params.id;
+    const currentUserId = String(req.userId);
+
+    if (!mongoose.Types.ObjectId.isValid(targetId)) {
+      return res.status(400).json({ error: 'Invalid user ID' });
+    }
+    if (String(targetId) === currentUserId) {
+      return res.status(400).json({ error: 'Cannot follow yourself' });
+    }
+
+    const [currentUser, targetUser] = await Promise.all([
+      User.findById(currentUserId),
+      User.findById(targetId),
+    ]);
+
+    if (!currentUser || !targetUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const alreadyFollowing = (currentUser.following || []).some(
+      (id) => String(id) === String(targetId)
+    );
+
+    if (alreadyFollowing) {
+      currentUser.following = currentUser.following.filter(
+        (id) => String(id) !== String(targetId)
+      );
+      targetUser.followers = targetUser.followers.filter(
+        (id) => String(id) !== currentUserId
+      );
+    } else {
+      currentUser.following.push(targetUser._id);
+      targetUser.followers.push(currentUser._id);
+      targetUser.notifications = targetUser.notifications || [];
+      targetUser.notifications.push({
+        type: 'follow',
+        fromUserId: currentUser._id,
+        message: `${currentUser.name} (@${currentUser.username}) started following you.`,
+        createdAt: new Date(),
+      });
+    }
+
+    await Promise.all([currentUser.save(), targetUser.save()]);
+
+    res.json({
+      isFollowing: !alreadyFollowing,
+      followersCount: targetUser.followers.length,
+      followingCount: targetUser.following.length,
+    });
+  } catch (err) {
+    console.error('Toggle follow error:', err.message);
+    res.status(500).json({ error: 'Failed to update follow status' });
   }
 });
 

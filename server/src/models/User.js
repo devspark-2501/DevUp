@@ -44,6 +44,18 @@ const userSchema = new mongoose.Schema(
         createdAt: { type: Date, default: Date.now },
       },
     ],
+    snaps: [
+      {
+        id: String,
+        authorName: String,
+        authorHandle: String,
+        caption: { type: String, default: '' },
+        canvasColor: Number,
+        textColor: Number,
+        imageBase64: { type: String, default: null },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ui';
 import 'package:flutter/material.dart';
@@ -6,6 +7,9 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
 import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
+import '../../story/models/snap_story.dart';
+import '../../story/screens/create_snap_screen.dart';
+import '../../story/widgets/snaps_strip_widget.dart';
 import 'chats_history_tab.dart';
 import 'explore_screen.dart';
 import 'notifications_screen.dart';
@@ -162,6 +166,7 @@ class _DevUpHomeFeedTab extends StatefulWidget {
 class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   final List _chatContacts = [];
   final List _suggestedUsers = [];
+  final List<SnapStory> _snaps = [];
   bool _isLoading = true;
 
   @override
@@ -170,13 +175,58 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
     _loadRealData();
   }
 
+  Future<void> _openCreateSnap() async {
+    final created = await Navigator.of(context).push<SnapStory>(
+      MaterialPageRoute(
+        builder: (_) => CreateSnapScreen(
+          authorName: widget.userName,
+          authorHandle: widget.username,
+          token: widget.token,
+        ),
+      ),
+    );
+
+    if (created != null && mounted) {
+      setState(() {
+        _snaps.insert(0, created);
+      });
+    }
+  }
+
   Future<void> _loadRealData() async {
     final token = widget.token;
     try {
-      final usersRes = await http.get(
-        Uri.parse('${ApiConstants.baseUrl}/users'),
-      );
-      if (usersRes.statusCode >= 200 && usersRes.statusCode < 300 && mounted) {
+      final usersFuture = http
+          .get(Uri.parse('${ApiConstants.baseUrl}/users'))
+          .timeout(const Duration(seconds: 10));
+
+      final chatsFuture = (token != null && token.isNotEmpty)
+          ? http
+          .get(
+        Uri.parse('${ApiConstants.baseUrl}/chats'),
+        headers: {'Authorization': 'Bearer $token'},
+      )
+          .timeout(const Duration(seconds: 10))
+          : Future<http.Response?>.value(null);
+
+      final snapsFuture = (token != null && token.isNotEmpty)
+          ? http
+          .get(
+        Uri.parse('${ApiConstants.baseUrl}/users/me/snaps'),
+        headers: {'Authorization': 'Bearer $token'},
+      )
+          .timeout(const Duration(seconds: 10))
+          : Future<http.Response?>.value(null);
+
+      final results = await Future.wait([usersFuture, chatsFuture, snapsFuture]);
+      final usersRes = results[0];
+      final chatsRes = results[1];
+      final snapsRes = results[2];
+
+      if (usersRes != null &&
+          usersRes.statusCode >= 200 &&
+          usersRes.statusCode < 300 &&
+          mounted) {
         final decodedUsers = jsonDecode(usersRes.body);
         final list = decodedUsers is Map && decodedUsers['users'] is List
             ? decodedUsers['users'] as List
@@ -196,22 +246,38 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
           ..addAll(filtered);
       }
 
-      if (token != null && token.isNotEmpty) {
-        final chatsRes = await http.get(
-          Uri.parse('${ApiConstants.baseUrl}/chats'),
-          headers: {'Authorization': 'Bearer $token'},
-        );
-        if (chatsRes.statusCode >= 200 && chatsRes.statusCode < 300 && mounted) {
-          final decodedChats = jsonDecode(chatsRes.body);
-          final convs =
-          decodedChats is Map && decodedChats['conversations'] is List
-              ? decodedChats['conversations'] as List
-              : const [];
-          _chatContacts
-            ..clear()
-            ..addAll(convs);
-        }
+      if (chatsRes != null &&
+          chatsRes.statusCode >= 200 &&
+          chatsRes.statusCode < 300 &&
+          mounted) {
+        final decodedChats = jsonDecode(chatsRes.body);
+        final convs =
+        decodedChats is Map && decodedChats['conversations'] is List
+            ? decodedChats['conversations'] as List
+            : const [];
+        _chatContacts
+          ..clear()
+          ..addAll(convs);
       }
+
+      if (snapsRes != null &&
+          snapsRes.statusCode >= 200 &&
+          snapsRes.statusCode < 300 &&
+          mounted) {
+        final decodedSnaps = jsonDecode(snapsRes.body);
+        final rawSnaps = decodedSnaps is Map && decodedSnaps['snaps'] is List
+            ? decodedSnaps['snaps'] as List
+            : const [];
+        final parsedSnaps = rawSnaps
+            .whereType()
+            .map((item) => SnapStory.fromJson(Map<String, dynamic>.from(item)))
+            .toList();
+        _snaps
+          ..clear()
+          ..addAll(parsedSnaps);
+      }
+    } on TimeoutException {
+      // Stop loading cleanly on timeout.
     } catch (_) {
       // Keep lists empty on network error without placeholder data.
     } finally {
@@ -262,6 +328,15 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 ),
               ),
               IconButton(
+                tooltip: 'Create Snap',
+                onPressed: _openCreateSnap,
+                icon: const Icon(
+                  Icons.add_circle_outline_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              IconButton(
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -302,7 +377,12 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 14),
+          SnapsStripWidget(
+            snaps: _snaps,
+            onAddTap: _openCreateSnap,
+          ),
+          const SizedBox(height: 18),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
@@ -645,8 +725,9 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
 
   Future<void> _loadUsers() async {
     try {
-      final res =
-      await http.get(Uri.parse('${ApiConstants.baseUrl}/users'));
+      final res = await http
+          .get(Uri.parse('${ApiConstants.baseUrl}/users'))
+          .timeout(const Duration(seconds: 10));
       if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
         final decoded = jsonDecode(res.body);
         final list = decoded is Map && decoded['users'] is List

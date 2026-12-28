@@ -36,6 +36,14 @@ const userSchema = new mongoose.Schema(
     following: [
       { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     ],
+    notifications: [
+      {
+        type: { type: String, default: 'follow' },
+        fromUserId: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+        message: { type: String, default: '' },
+        createdAt: { type: Date, default: Date.now },
+      },
+    ],
   },
   { timestamps: true }
 );

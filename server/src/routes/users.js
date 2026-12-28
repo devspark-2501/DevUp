@@ -60,6 +60,46 @@ router.get('/me/notifications', requireAuth, async (req, res) => {
   }
 });
 
+// GET /api/users/me/snaps -> current user's saved snaps
+router.get('/me/snaps', requireAuth, async (req, res) => {
+  try {
+    const me = await User.findById(req.userId).select('snaps').lean();
+    const list = Array.isArray(me?.snaps) ? [...me.snaps].reverse() : [];
+    res.json({ snaps: list });
+  } catch (err) {
+    console.error('Get snaps error:', err.message);
+    res.status(500).json({ error: 'Failed to load snaps' });
+  }
+});
+
+// POST /api/users/me/snaps -> save a new snap onto the current user
+router.post('/me/snaps', requireAuth, async (req, res) => {
+  try {
+    const me = await User.findById(req.userId);
+    if (!me) return res.status(404).json({ error: 'User not found' });
+
+    const snapItem = {
+      id: String(req.body.id || Date.now()),
+      authorName: String(req.body.authorName || me.name || 'Developer').trim(),
+      authorHandle: String(req.body.authorHandle || me.username || '').trim(),
+      caption: String(req.body.caption || '').trim(),
+      canvasColor: Number(req.body.canvasColor || 0xFF1A1426),
+      textColor: Number(req.body.textColor || 0xFFFFFFFF),
+      imageBase64: req.body.imageBase64 ? String(req.body.imageBase64) : null,
+      createdAt: req.body.createdAt ? new Date(req.body.createdAt) : new Date(),
+    };
+
+    me.snaps = me.snaps || [];
+    me.snaps.push(snapItem);
+    await me.save();
+
+    res.status(201).json({ snap: snapItem });
+  } catch (err) {
+    console.error('Save snap error:', err.message);
+    res.status(500).json({ error: 'Failed to save snap' });
+  }
+});
+
 // DELETE /api/users/me/followers/:followerId -> remove follower
 router.delete('/me/followers/:followerId', requireAuth, async (req, res) => {
   try {

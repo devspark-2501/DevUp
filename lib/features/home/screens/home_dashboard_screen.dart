@@ -9,7 +9,7 @@ import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
 import '../../story/models/snap_story.dart';
 import '../../story/screens/create_snap_screen.dart';
-import '../../story/widgets/snaps_strip_widget.dart';
+import '../../story/screens/snap_viewer_screen.dart';
 import 'chats_history_tab.dart';
 import 'explore_screen.dart';
 import 'notifications_screen.dart';
@@ -251,13 +251,12 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
           chatsRes.statusCode < 300 &&
           mounted) {
         final decodedChats = jsonDecode(chatsRes.body);
-        final convs =
-        decodedChats is Map && decodedChats['conversations'] is List
+        final items = decodedChats is Map && decodedChats['conversations'] is List
             ? decodedChats['conversations'] as List
             : const [];
         _chatContacts
           ..clear()
-          ..addAll(convs);
+          ..addAll(items);
       }
 
       if (snapsRes != null &&
@@ -378,7 +377,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
             ],
           ),
           const SizedBox(height: 14),
-          SnapsStripWidget(
+          _HomeSnapsStrip(
             snaps: _snaps,
             onAddTap: _openCreateSnap,
           ),
@@ -690,6 +689,127 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               },
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _HomeSnapsStrip extends StatelessWidget {
+  final List<SnapStory> snaps;
+  final VoidCallback onAddTap;
+
+  const _HomeSnapsStrip({
+    required this.snaps,
+    required this.onAddTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: 84,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: snaps.length + 1,
+        separatorBuilder: (context, index) => const SizedBox(width: 14),
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return GestureDetector(
+              onTap: onAddTap,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 58,
+                    height: 58,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF1F1929),
+                      border: Border.all(
+                        color: AppTheme.primaryPurple,
+                        width: 2,
+                      ),
+                    ),
+                    child: const Icon(
+                      Icons.add_rounded,
+                      color: Colors.white,
+                      size: 26,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  const Text(
+                    'Your Snap',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+
+          final snap = snaps[index - 1];
+          final initial = snap.authorName.trim().isNotEmpty
+              ? snap.authorName.trim()[0].toUpperCase()
+              : 'D';
+
+          return GestureDetector(
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SnapViewerScreen(snap: snap),
+                ),
+              );
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 58,
+                  height: 58,
+                  padding: const EdgeInsets.all(2),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: const Color(0xFFD8C7FF),
+                      width: 2,
+                    ),
+                  ),
+                  child: CircleAvatar(
+                    backgroundColor: snap.canvasColor,
+                    backgroundImage: snap.imageProvider,
+                    child: snap.imageBytes == null
+                        ? Text(
+                      initial,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    )
+                        : null,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                SizedBox(
+                  width: 64,
+                  child: Text(
+                    snap.authorName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.8),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

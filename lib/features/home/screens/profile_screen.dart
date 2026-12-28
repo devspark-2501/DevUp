@@ -73,8 +73,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _fetchLiveProfile();
   }
 
+  String? _resolveProfileId() {
+    if (widget.targetUserId != null && widget.targetUserId!.trim().isNotEmpty) {
+      return widget.targetUserId!.trim();
+    }
+    if (!widget.isSelf || widget.token == null || widget.token!.isEmpty) {
+      return null;
+    }
+    try {
+      final parts = widget.token!.split('.');
+      if (parts.length != 3) return null;
+      final payload =
+      jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
+      return payload['userId']?.toString();
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _fetchLiveProfile() async {
-    final id = widget.targetUserId;
+    final id = _resolveProfileId();
     if (id == null || id.isEmpty) return;
 
     try {
@@ -88,7 +106,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
         final data = jsonDecode(res.body);
-        final user = data is Map && data['user'] is Map ? data['user'] as Map : const {};
+        final user =
+        data is Map && data['user'] is Map ? data['user'] as Map : const {};
         setState(() {
           _name = (user['name']?.toString() ?? '').trim().isNotEmpty
               ? user['name'].toString().trim()
@@ -99,12 +118,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _bio = (user['bio']?.toString() ?? '').trim();
           final apiAvatar = (user['avatarUrl']?.toString() ?? '').trim();
           if (apiAvatar.isNotEmpty) _avatarUrl = apiAvatar;
-          _followersCount = (user['followersCount'] as num?)?.toInt() ?? _followersCount;
-          _followingCount = (user['followingCount'] as num?)?.toInt() ?? _followingCount;
+          _followersCount =
+              (user['followersCount'] as num?)?.toInt() ?? _followersCount;
+          _followingCount =
+              (user['followingCount'] as num?)?.toInt() ?? _followingCount;
           _isFollowing = user['isFollowing'] == true;
 
-          final rawFollowers = user['followers'] is List ? user['followers'] as List : const [];
-          final rawFollowing = user['following'] is List ? user['following'] as List : const [];
+          final rawFollowers =
+          user['followers'] is List ? user['followers'] as List : const [];
+          final rawFollowing =
+          user['following'] is List ? user['following'] as List : const [];
           _followersList
             ..clear()
             ..addAll(rawFollowers);
@@ -113,21 +136,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ..addAll(rawFollowing);
         });
       }
-    } catch (_) {
-      // Keep current values if offline.
-    }
+    } catch (_) {}
   }
 
   Future<void> _toggleFollow() async {
     if (widget.isSelf || _isFollowBusy) return;
     final token = widget.token;
-    final targetId = widget.targetUserId;
+    final targetId = widget.targetUserId?.trim();
 
     if (token == null || token.isEmpty || targetId == null || targetId.isEmpty) {
-      setState(() {
-        _isFollowing = !_isFollowing;
-        _followersCount += _isFollowing ? 1 : -1;
-      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Sign in again so your account token can follow users.'),
+        ),
+      );
       return;
     }
 
@@ -141,13 +163,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
         final data = jsonDecode(res.body);
         setState(() {
           _isFollowing = data['isFollowing'] == true;
-          _followersCount = (data['followersCount'] as num?)?.toInt() ?? _followersCount;
-          _followingCount = (data['followingCount'] as num?)?.toInt() ?? _followingCount;
+          _followersCount =
+              (data['followersCount'] as num?)?.toInt() ?? _followersCount;
+          _followingCount =
+              (data['followingCount'] as num?)?.toInt() ?? _followingCount;
         });
         _fetchLiveProfile();
+      } else if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not update follow status.')),
+        );
       }
     } catch (_) {
-      // Ignore network error.
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Network error while following.')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isFollowBusy = false);
     }
@@ -215,20 +247,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       separatorBuilder: (context, index) =>
                       const SizedBox(height: 8),
                       itemBuilder: (context, index) {
-                        final item = list[index] is Map ? list[index] as Map : const {};
+                        final item =
+                        list[index] is Map ? list[index] as Map : const {};
                         final itemId = (item['_id']?.toString() ?? '').trim();
-                        final itemName = (item['name']?.toString() ?? '').trim().isNotEmpty
+                        final itemName =
+                        (item['name']?.toString() ?? '').trim().isNotEmpty
                             ? item['name'].toString().trim()
                             : 'Developer';
-                        final itemHandle = (item['username']?.toString() ?? '').trim();
-                        final itemAvatar = (item['avatarUrl']?.toString() ?? '').trim();
+                        final itemHandle =
+                        (item['username']?.toString() ?? '').trim();
+                        final itemAvatar =
+                        (item['avatarUrl']?.toString() ?? '').trim();
 
                         return ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: CircleAvatar(
                             backgroundColor: AppTheme.primaryPurple,
-                            backgroundImage:
-                            itemAvatar.isNotEmpty ? NetworkImage(itemAvatar) : null,
+                            backgroundImage: itemAvatar.isNotEmpty
+                                ? NetworkImage(itemAvatar)
+                                : null,
                             child: itemAvatar.isEmpty
                                 ? Text(
                               itemName[0].toUpperCase(),
@@ -324,16 +361,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
           token: widget.token,
         ),
       ),
-    );
+    ).then((_) => _fetchLiveProfile());
   }
 
   void _openChat() {
     final token = widget.token;
     final targetId = widget.targetUserId;
-    if (token == null || token.isEmpty || targetId == null || targetId.isEmpty) {
+    if (token == null ||
+        token.isEmpty ||
+        targetId == null ||
+        targetId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Sign in again so your session token is active for chat.'),
+          content:
+          Text('Sign in again so your session token is active for chat.'),
         ),
       );
       return;
@@ -346,6 +387,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           targetUserId: targetId,
           targetUserName: _cleanName,
           targetUsername: _cleanHandle,
+          targetAvatarUrl: _avatarUrl,
         ),
       ),
     );
@@ -353,9 +395,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bioText = (_bio != null && _bio!.trim().isNotEmpty)
-        ? _bio!.trim()
-        : '';
+    final bioText =
+    (_bio != null && _bio!.trim().isNotEmpty) ? _bio!.trim() : '';
     final photoUrl = _resolvedPhotoUrl;
 
     return Scaffold(
@@ -484,24 +525,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  _cleanName,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 32,
-                                    fontWeight: FontWeight.w800,
-                                    height: 1.08,
-                                    letterSpacing: -0.8,
-                                  ),
-                                ),
-                              ),
-                            ],
+                          Text(
+                            _cleanName,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 32,
+                              fontWeight: FontWeight.w800,
+                              height: 1.08,
+                              letterSpacing: -0.8,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           Row(

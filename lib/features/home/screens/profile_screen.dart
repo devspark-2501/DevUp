@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
 import '../../chat/screens/chat_screen.dart';
 import 'home_dashboard_screen.dart';
@@ -17,7 +19,6 @@ class ProfileScreen extends StatefulWidget {
   final String? token;
   final int followersCount;
   final int followingCount;
-  final int creationsCount;
   final bool isSelf;
   final String? navUserName;
   final int navTabIndex;
@@ -32,9 +33,8 @@ class ProfileScreen extends StatefulWidget {
     this.bio,
     this.targetUserId,
     this.token,
-    this.followersCount = 521,
-    this.followingCount = 345,
-    this.creationsCount = 64,
+    this.followersCount = 0,
+    this.followingCount = 0,
     this.isSelf = true,
     this.navUserName,
     this.navTabIndex = 4,
@@ -49,13 +49,250 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isFollowing = false;
   bool _isStarred = false;
   bool _bgImageFailed = false;
+  bool _isFollowBusy = false;
+
+  late String _name;
+  late String? _handle;
+  late String? _bio;
+  late String? _avatarUrl;
+  late int _followersCount;
+  late int _followingCount;
+
+  final List _followersList = [];
+  final List _followingList = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _name = widget.userName;
+    _handle = widget.username;
+    _bio = widget.bio;
+    _avatarUrl = widget.avatarUrl;
+    _followersCount = widget.followersCount;
+    _followingCount = widget.followingCount;
+    _fetchLiveProfile();
+  }
+
+  Future<void> _fetchLiveProfile() async {
+    final id = widget.targetUserId;
+    if (id == null || id.isEmpty) return;
+
+    try {
+      final headers = <String, String>{};
+      if (widget.token != null && widget.token!.isNotEmpty) {
+        headers['Authorization'] = 'Bearer ${widget.token}';
+      }
+      final res = await http.get(
+        Uri.parse('${ApiConstants.baseUrl}/users/$id/profile'),
+        headers: headers,
+      );
+      if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
+        final data = jsonDecode(res.body);
+        final user = data is Map && data['user'] is Map ? data['user'] as Map : const {};
+        setState(() {
+          _name = (user['name']?.toString() ?? '').trim().isNotEmpty
+              ? user['name'].toString().trim()
+              : _name;
+          _handle = (user['username']?.toString() ?? '').trim().isNotEmpty
+              ? user['username'].toString().trim()
+              : _handle;
+          _bio = (user['bio']?.toString() ?? '').trim();
+          final apiAvatar = (user['avatarUrl']?.toString() ?? '').trim();
+          if (apiAvatar.isNotEmpty) _avatarUrl = apiAvatar;
+          _followersCount = (user['followersCount'] as num?)?.toInt() ?? _followersCount;
+          _followingCount = (user['followingCount'] as num?)?.toInt() ?? _followingCount;
+          _isFollowing = user['isFollowing'] == true;
+
+          final rawFollowers = user['followers'] is List ? user['followers'] as List : const [];
+          final rawFollowing = user['following'] is List ? user['following'] as List : const [];
+          _followersList
+            ..clear()
+            ..addAll(rawFollowers);
+          _followingList
+            ..clear()
+            ..addAll(rawFollowing);
+        });
+      }
+    } catch (_) {
+      // Keep current values if offline.
+    }
+  }
+
+  Future<void> _toggleFollow() async {
+    if (widget.isSelf || _isFollowBusy) return;
+    final token = widget.token;
+    final targetId = widget.targetUserId;
+
+    if (token == null || token.isEmpty || targetId == null || targetId.isEmpty) {
+      setState(() {
+        _isFollowing = !_isFollowing;
+        _followersCount += _isFollowing ? 1 : -1;
+      });
+      return;
+    }
+
+    setState(() => _isFollowBusy = true);
+    try {
+      final res = await http.post(
+        Uri.parse('${ApiConstants.baseUrl}/users/$targetId/follow'),
+        headers: {'Authorization': 'Bearer $token'},
+      );
+      if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
+        final data = jsonDecode(res.body);
+        setState(() {
+          _isFollowing = data['isFollowing'] == true;
+          _followersCount = (data['followersCount'] as num?)?.toInt() ?? _followersCount;
+          _followingCount = (data['followingCount'] as num?)?.toInt() ?? _followingCount;
+        });
+        _fetchLiveProfile();
+      }
+    } catch (_) {
+      // Ignore network error.
+    } finally {
+      if (mounted) setState(() => _isFollowBusy = false);
+    }
+  }
+
+  void _openConnectionsSheet({required bool showFollowers}) {
+    final list = showFollowers ? _followersList : _followingList;
+    final title = showFollowers ? 'Followers' : 'Following';
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: const Color(0xFF18141F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  '$title (${list.length})',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                if (list.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: Text(
+                        showFollowers
+                            ? 'No followers yet.'
+                            : 'Not following anyone yet.',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.62),
+                          fontSize: 13.5,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 320),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: list.length,
+                      separatorBuilder: (context, index) =>
+                      const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final item = list[index] is Map ? list[index] as Map : const {};
+                        final itemId = (item['_id']?.toString() ?? '').trim();
+                        final itemName = (item['name']?.toString() ?? '').trim().isNotEmpty
+                            ? item['name'].toString().trim()
+                            : 'Developer';
+                        final itemHandle = (item['username']?.toString() ?? '').trim();
+                        final itemAvatar = (item['avatarUrl']?.toString() ?? '').trim();
+
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            backgroundColor: AppTheme.primaryPurple,
+                            backgroundImage:
+                            itemAvatar.isNotEmpty ? NetworkImage(itemAvatar) : null,
+                            child: itemAvatar.isEmpty
+                                ? Text(
+                              itemName[0].toUpperCase(),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            )
+                                : null,
+                          ),
+                          title: Text(
+                            itemName,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          subtitle: itemHandle.isNotEmpty
+                              ? Text(
+                            '@$itemHandle',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.62),
+                              fontSize: 12,
+                            ),
+                          )
+                              : null,
+                          onTap: () {
+                            Navigator.of(sheetContext).pop();
+                            if (itemId.isNotEmpty) {
+                              Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => ProfileScreen(
+                                    userName: itemName,
+                                    username: itemHandle,
+                                    avatarUrl:
+                                    itemAvatar.isNotEmpty ? itemAvatar : null,
+                                    targetUserId: itemId,
+                                    token: widget.token,
+                                    isSelf: false,
+                                    navUserName: widget.navUserName ?? _cleanName,
+                                    navTabIndex: widget.navTabIndex,
+                                  ),
+                                ),
+                              );
+                            }
+                          },
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
 
   String get _cleanName =>
-      widget.userName.trim().isNotEmpty ? widget.userName.trim() : 'Developer';
+      _name.trim().isNotEmpty ? _name.trim() : 'Developer';
 
   String get _cleanHandle {
-    if (widget.username != null && widget.username!.trim().isNotEmpty) {
-      return widget.username!.trim().replaceAll('@', '');
+    if (_handle != null && _handle!.trim().isNotEmpty) {
+      return _handle!.trim().replaceAll('@', '');
     }
     final sanitized =
     _cleanName.toLowerCase().replaceAll(RegExp(r'[^a-z0-9._]'), '_');
@@ -64,8 +301,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   String? get _resolvedPhotoUrl {
     if (_bgImageFailed) return null;
-    if (widget.avatarUrl != null && widget.avatarUrl!.trim().isNotEmpty) {
-      return widget.avatarUrl!.trim();
+    if (_avatarUrl != null && _avatarUrl!.trim().isNotEmpty) {
+      return _avatarUrl!.trim();
     }
     final contact = widget.emailOrContact?.trim().toLowerCase() ?? '';
     if (contact.contains('@')) {
@@ -82,7 +319,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
           userName: _cleanName,
           username: _cleanHandle,
           emailOrContact: widget.emailOrContact,
-          bio: widget.bio,
+          bio: _bio,
+          avatarUrl: _avatarUrl,
+          token: widget.token,
         ),
       ),
     );
@@ -114,11 +353,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final bioText = (widget.bio != null && widget.bio!.trim().isNotEmpty)
-        ? widget.bio!.trim()
-        : 'Developers building fast, social-first apps with clean UI and real-time tools.';
+    final bioText = (_bio != null && _bio!.trim().isNotEmpty)
+        ? _bio!.trim()
+        : '';
     final photoUrl = _resolvedPhotoUrl;
-    final displayFollowers = widget.followersCount + (_isFollowing ? 1 : 0);
 
     return Scaffold(
       extendBody: true,
@@ -206,7 +444,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             SizedBox(width: 7),
                             Text(
-                              'Edit Profile',
+                              'Settings',
                               style: TextStyle(
                                 color: Colors.white,
                                 fontSize: 13,
@@ -263,18 +501,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              GestureDetector(
-                                onTap: _openSettings,
-                                child: Text(
-                                  'See profile',
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.72),
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                           const SizedBox(height: 8),
@@ -307,44 +533,55 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   size: 20,
                                 ),
                               ),
-                              const SizedBox(width: 10),
-                              _GlassActionCircle(
-                                filled: true,
-                                onTap: _openChat,
-                                child: const Icon(
-                                  Icons.mail_outline_rounded,
-                                  color: Color(0xFF14111A),
-                                  size: 19,
+                              if (!widget.isSelf) ...[
+                                const SizedBox(width: 10),
+                                _GlassActionCircle(
+                                  filled: true,
+                                  onTap: _openChat,
+                                  child: const Icon(
+                                    Icons.mail_outline_rounded,
+                                    color: Color(0xFF14111A),
+                                    size: 19,
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
-                          const SizedBox(height: 12),
-                          Text(
-                            bioText,
-                            maxLines: 3,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.82),
-                              fontSize: 13.5,
-                              height: 1.4,
+                          if (bioText.isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              bioText,
+                              maxLines: 3,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.82),
+                                fontSize: 13.5,
+                                height: 1.4,
+                              ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 18),
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              _StatBlock(
-                                value: '$displayFollowers',
-                                label: 'Followers',
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      _openConnectionsSheet(showFollowers: true),
+                                  child: _StatBlock(
+                                    value: '$_followersCount',
+                                    label: 'Followers',
+                                  ),
+                                ),
                               ),
-                              _StatBlock(
-                                value: '${widget.followingCount}',
-                                label: 'Following',
-                              ),
-                              _StatBlock(
-                                value: '${widget.creationsCount}',
-                                label: 'Creations',
+                              Expanded(
+                                child: GestureDetector(
+                                  onTap: () =>
+                                      _openConnectionsSheet(showFollowers: false),
+                                  child: _StatBlock(
+                                    value: '$_followingCount',
+                                    label: 'Following',
+                                  ),
+                                ),
                               ),
                             ],
                           ),
@@ -365,12 +602,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                               onPressed: widget.isSelf
                                   ? _openSettings
-                                  : () => setState(
-                                    () => _isFollowing = !_isFollowing,
-                              ),
+                                  : _toggleFollow,
                               child: Text(
                                 widget.isSelf
-                                    ? 'Customize Profile'
+                                    ? 'Open Settings'
                                     : (_isFollowing ? 'Following' : 'Follow'),
                                 style: const TextStyle(
                                   fontSize: 15,
@@ -412,7 +647,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               MaterialPageRoute(
                 builder: (_) => HomeDashboardScreen(
                   userName: widget.navUserName ?? _cleanName,
-                  username: widget.username,
+                  username: _handle,
                   token: widget.token,
                   initialIndex: index,
                 ),
@@ -463,7 +698,7 @@ class _ProfileBackdrop extends StatelessWidget {
           Image.network(
             photoUrl!,
             fit: BoxFit.cover,
-            errorBuilder: (_, __, ___) {
+            errorBuilder: (context, error, stackTrace) {
               WidgetsBinding.instance.addPostFrameCallback((_) => onImageError());
               return const SizedBox.shrink();
             },

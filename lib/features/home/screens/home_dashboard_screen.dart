@@ -37,6 +37,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       _DevUpHomeFeedTab(
         userName: widget.userName,
         username: widget.username,
+        token: widget.token,
         onOpenChats: () => setState(() => _currentIndex = 1),
         onOpenExplore: () => setState(() => _currentIndex = 2),
         onOpenSaved: () => setState(() => _currentIndex = 3),
@@ -62,6 +63,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       ProfileScreen(
         userName: widget.userName,
         username: widget.username,
+        token: widget.token,
         isSelf: true,
       ),
     ];
@@ -88,6 +90,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 class _DevUpHomeFeedTab extends StatefulWidget {
   final String userName;
   final String? username;
+  final String? token;
   final VoidCallback onOpenChats;
   final VoidCallback onOpenExplore;
   final VoidCallback onOpenSaved;
@@ -96,6 +99,7 @@ class _DevUpHomeFeedTab extends StatefulWidget {
   const _DevUpHomeFeedTab({
     required this.userName,
     this.username,
+    this.token,
     required this.onOpenChats,
     required this.onOpenExplore,
     required this.onOpenSaved,
@@ -154,7 +158,6 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
       children: [
-        // Top header bar
         Row(
           children: [
             Container(
@@ -217,10 +220,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
             ),
           ],
         ),
-
         const SizedBox(height: 18),
-
-        // Horizontal active developer avatars row
         const Text(
           'Your Devs',
           style: TextStyle(
@@ -246,6 +246,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                       builder: (_) => ProfileScreen(
                         userName: dev.name,
                         username: dev.handle,
+                        token: widget.token,
                         isSelf: false,
                         navUserName: widget.userName,
                         navTabIndex: 0,
@@ -300,10 +301,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
             },
           ),
         ),
-
         const SizedBox(height: 20),
-
-        // Live sessions header
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -330,8 +328,6 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
           ],
         ),
         const SizedBox(height: 12),
-
-        // Two-column flat dark cards
         SizedBox(
           height: 265,
           child: Row(
@@ -353,15 +349,14 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                         color: Colors.white.withValues(alpha: 0.1),
                       ),
                     ),
-                    padding: const EdgeInsets.all(12),
+                    padding: const EdgeInsets.all(10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Top creator pill
                         Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 6,
+                            horizontal: 7,
+                            vertical: 5,
                           ),
                           decoration: BoxDecoration(
                             color: const Color(0xFF282233),
@@ -370,18 +365,18 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                           child: Row(
                             children: [
                               CircleAvatar(
-                                radius: 13,
+                                radius: 12,
                                 backgroundColor: AppTheme.primaryPurple,
                                 child: Text(
                                   item.creatorName[0],
                                   style: const TextStyle(
                                     color: Colors.white,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              const SizedBox(width: 5),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -393,7 +388,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                       overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         color: Colors.white,
-                                        fontSize: 11.5,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.w700,
                                         height: 1.1,
                                       ),
@@ -405,13 +400,14 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                       style: TextStyle(
                                         color:
                                         Colors.white.withValues(alpha: 0.6),
-                                        fontSize: 8.5,
+                                        fontSize: 8,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
+                              const SizedBox(width: 4),
                               GestureDetector(
                                 onTap: () {
                                   setState(() {
@@ -424,8 +420,8 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                 },
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 9,
-                                    vertical: 5,
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
                                     color: isFollowed
@@ -437,7 +433,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                     isFollowed ? 'Following' : 'Follow',
                                     style: const TextStyle(
                                       color: Colors.white,
-                                      fontSize: 10,
+                                      fontSize: 9.5,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   ),
@@ -446,10 +442,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                             ],
                           ),
                         ),
-
                         const Spacer(),
-
-                        // Bold uppercase title
                         Text(
                           item.title,
                           style: const TextStyle(
@@ -460,15 +453,12 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                             letterSpacing: -0.6,
                           ),
                         ),
-
                         const SizedBox(height: 10),
-
-                        // Bottom LIVE pill + duration + viewers + badge
                         Row(
                           children: [
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 6,
                                 vertical: 3,
                               ),
                               decoration: BoxDecoration(
@@ -479,43 +469,47 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                 'LIVE',
                                 style: TextStyle(
                                   color: Colors.white,
-                                  fontSize: 9.5,
+                                  fontSize: 9,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 6),
+                            const SizedBox(width: 4),
                             Text(
                               '• ${item.durationText}',
+                              maxLines: 1,
+                              softWrap: false,
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.7),
-                                fontSize: 10.5,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
-                            const SizedBox(width: 5),
+                            const SizedBox(width: 4),
                             const Icon(
                               Icons.person_rounded,
                               color: Colors.white,
-                              size: 12,
+                              size: 11,
                             ),
                             const SizedBox(width: 2),
                             Expanded(
                               child: Text(
                                 item.viewersText,
                                 maxLines: 1,
+                                softWrap: false,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 10.5,
+                                  fontSize: 10,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
                             ),
+                            const SizedBox(width: 4),
                             Container(
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 3,
+                                horizontal: 5,
+                                vertical: 2,
                               ),
                               decoration: BoxDecoration(
                                 color: const Color(0xFF282233),
@@ -523,9 +517,11 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                               ),
                               child: Text(
                                 item.extraCountText,
+                                maxLines: 1,
+                                softWrap: false,
                                 style: const TextStyle(
                                   color: Colors.white,
-                                  fontSize: 9.5,
+                                  fontSize: 9,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
@@ -540,10 +536,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
             }),
           ),
         ),
-
         const SizedBox(height: 18),
-
-        // Lower section: Popular DevUp builds
         const Text(
           'Popular DevUp',
           style: TextStyle(

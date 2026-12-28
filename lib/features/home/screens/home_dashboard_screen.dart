@@ -4,9 +4,11 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
+import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
 import 'chats_history_tab.dart';
 import 'explore_screen.dart';
+import 'notifications_screen.dart';
 import 'profile_screen.dart';
 
 class HomeDashboardScreen extends StatefulWidget {
@@ -29,11 +31,30 @@ class HomeDashboardScreen extends StatefulWidget {
 
 class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   late int _currentIndex;
+  int _unreadMessagesTotal = 0;
+  final Set<String> _savedContactIds = {};
+  final Map<String, ChatMetalTheme> _chatThemes = {};
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+  }
+
+  void _handleSavedChanged(String userId, bool saved) {
+    setState(() {
+      if (saved) {
+        _savedContactIds.add(userId);
+      } else {
+        _savedContactIds.remove(userId);
+      }
+    });
+  }
+
+  void _handleThemeChanged(String userId, ChatMetalTheme theme) {
+    setState(() {
+      _chatThemes[userId] = theme;
+    });
   }
 
   @override
@@ -43,6 +64,10 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         userName: widget.userName,
         username: widget.username,
         token: widget.token,
+        savedContactIds: _savedContactIds,
+        chatThemes: _chatThemes,
+        onSavedChanged: _handleSavedChanged,
+        onThemeChanged: _handleThemeChanged,
         onOpenChats: () => setState(() => _currentIndex = 1),
         onOpenExplore: () => setState(() => _currentIndex = 2),
         onOpenSaved: () => setState(() => _currentIndex = 3),
@@ -51,6 +76,15 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       ChatsHistoryTab(
         token: widget.token,
         onGoExplore: () => setState(() => _currentIndex = 2),
+        savedContactIds: _savedContactIds,
+        chatThemes: _chatThemes,
+        onSavedChanged: _handleSavedChanged,
+        onThemeChanged: _handleThemeChanged,
+        onUnreadTotalChanged: (total) {
+          if (mounted && _unreadMessagesTotal != total) {
+            setState(() => _unreadMessagesTotal = total);
+          }
+        },
       ),
       ExploreScreen(
         token: widget.token,
@@ -59,10 +93,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         currentTabIndex: _currentIndex,
         onSelectTab: (idx) => setState(() => _currentIndex = idx),
       ),
-      const _CleanTabPlaceholder(
-        title: 'Saved',
-        subtitle: 'Your bookmarked builds and developer profiles.',
-        icon: Icons.bookmarks_rounded,
+      _SavedContactsTab(
+        token: widget.token,
+        savedContactIds: _savedContactIds,
+        chatThemes: _chatThemes,
+        onSavedChanged: _handleSavedChanged,
+        onThemeChanged: _handleThemeChanged,
       ),
       ProfileScreen(
         userName: widget.userName,
@@ -85,6 +121,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
       bottomNavigationBar: DevUpFloatingNavBar(
         currentIndex: _currentIndex,
         userName: widget.userName,
+        unreadChatsCount: _unreadMessagesTotal,
         onTap: (index) => setState(() => _currentIndex = index),
       ),
     );
@@ -95,6 +132,10 @@ class _DevUpHomeFeedTab extends StatefulWidget {
   final String userName;
   final String? username;
   final String? token;
+  final Set<String> savedContactIds;
+  final Map<String, ChatMetalTheme> chatThemes;
+  final void Function(String userId, bool saved) onSavedChanged;
+  final void Function(String userId, ChatMetalTheme theme) onThemeChanged;
   final VoidCallback onOpenChats;
   final VoidCallback onOpenExplore;
   final VoidCallback onOpenSaved;
@@ -104,6 +145,10 @@ class _DevUpHomeFeedTab extends StatefulWidget {
     required this.userName,
     this.username,
     this.token,
+    required this.savedContactIds,
+    required this.chatThemes,
+    required this.onSavedChanged,
+    required this.onThemeChanged,
     required this.onOpenChats,
     required this.onOpenExplore,
     required this.onOpenSaved,
@@ -168,7 +213,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
         }
       }
     } catch (_) {
-      // Keep lists empty on network error without using placeholder users.
+      // Keep lists empty on network error without placeholder data.
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -217,11 +262,17 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 ),
               ),
               IconButton(
-                onPressed: widget.onOpenChats,
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => NotificationsScreen(token: widget.token),
+                    ),
+                  );
+                },
                 icon: const Icon(
-                  Icons.forum_outlined,
+                  Icons.notifications_none_rounded,
                   color: Colors.white,
-                  size: 23,
+                  size: 24,
                 ),
               ),
               const SizedBox(width: 4),
@@ -308,10 +359,12 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               itemCount: _chatContacts.length,
               separatorBuilder: (context, index) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final conv =
-                _chatContacts[index] is Map ? _chatContacts[index] as Map : const {};
-                final target =
-                conv['targetUser'] is Map ? conv['targetUser'] as Map : const {};
+                final conv = _chatContacts[index] is Map
+                    ? _chatContacts[index] as Map
+                    : const {};
+                final target = conv['targetUser'] is Map
+                    ? conv['targetUser'] as Map
+                    : const {};
                 final targetId = (target['_id']?.toString() ?? '').trim();
                 final name =
                 (target['name']?.toString() ?? '').trim().isNotEmpty
@@ -334,6 +387,12 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                             targetUserId: targetId,
                             targetUserName: name,
                             targetUsername: handle,
+                            initialSaved:
+                            widget.savedContactIds.contains(targetId),
+                            initialTheme: widget.chatThemes[targetId] ??
+                                ChatMetalTheme.purple,
+                            onSavedChanged: widget.onSavedChanged,
+                            onThemeChanged: widget.onThemeChanged,
                           ),
                         ),
                       );
@@ -556,59 +615,191 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   }
 }
 
-class _CleanTabPlaceholder extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final IconData icon;
+class _SavedContactsTab extends StatefulWidget {
+  final String? token;
+  final Set<String> savedContactIds;
+  final Map<String, ChatMetalTheme> chatThemes;
+  final void Function(String userId, bool saved) onSavedChanged;
+  final void Function(String userId, ChatMetalTheme theme) onThemeChanged;
 
-  const _CleanTabPlaceholder({
-    required this.title,
-    required this.subtitle,
-    required this.icon,
+  const _SavedContactsTab({
+    required this.token,
+    required this.savedContactIds,
+    required this.chatThemes,
+    required this.onSavedChanged,
+    required this.onThemeChanged,
   });
 
   @override
+  State<_SavedContactsTab> createState() => _SavedContactsTabState();
+}
+
+class _SavedContactsTabState extends State<_SavedContactsTab> {
+  final List _allUsers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUsers();
+  }
+
+  Future<void> _loadUsers() async {
+    try {
+      final res =
+      await http.get(Uri.parse('${ApiConstants.baseUrl}/users'));
+      if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
+        final decoded = jsonDecode(res.body);
+        final list = decoded is Map && decoded['users'] is List
+            ? decoded['users'] as List
+            : const [];
+        setState(() {
+          _allUsers
+            ..clear()
+            ..addAll(list);
+        });
+      }
+    } catch (_) {}
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final savedUsers = _allUsers.where((u) {
+      if (u is! Map) return false;
+      final id = (u['_id']?.toString() ?? '').trim();
+      return widget.savedContactIds.contains(id);
+    }).toList();
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 24, 24, 110),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 110),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            title,
-            style: const TextStyle(
+          const Text(
+            'Saved Contacts',
+            style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
               color: Colors.white,
               letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Text(
-            subtitle,
+            'Important chats you saved from inside a conversation.',
             style: TextStyle(
-              fontSize: 13.5,
-              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 13,
+              color: Colors.white.withValues(alpha: 0.65),
             ),
           ),
+          const SizedBox(height: 16),
           Expanded(
-            child: Center(
-              child: Container(
-                width: 84,
-                height: 84,
-                decoration: BoxDecoration(
-                  color: const Color(0xFF1F1929),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.12),
-                  ),
-                ),
-                child: Icon(
-                  icon,
-                  size: 38,
-                  color: const Color(0xFFD8C7FF),
+            child: savedUsers.isEmpty
+                ? Center(
+              child: Text(
+                'No saved contacts yet. Tap a chat header and enable Save as Important Contact.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.65),
+                  fontSize: 13.5,
                 ),
               ),
+            )
+                : ListView.separated(
+              itemCount: savedUsers.length,
+              separatorBuilder: (context, index) =>
+              const SizedBox(height: 10),
+              itemBuilder: (context, index) {
+                final u = savedUsers[index] is Map
+                    ? savedUsers[index] as Map
+                    : const {};
+                final id = (u['_id']?.toString() ?? '').trim();
+                final name =
+                (u['name']?.toString() ?? '').trim().isNotEmpty
+                    ? u['name'].toString().trim()
+                    : 'Developer';
+                final handle = (u['username']?.toString() ?? '').trim();
+
+                return Material(
+                  color: const Color(0xFF18141F),
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () {
+                      if (widget.token == null || id.isEmpty) return;
+                      Navigator.of(context).push(
+                        MaterialPageRoute(
+                          builder: (_) => ChatScreen(
+                            token: widget.token!,
+                            targetUserId: id,
+                            targetUserName: name,
+                            targetUsername: handle,
+                            initialSaved: true,
+                            initialTheme: widget.chatThemes[id] ??
+                                ChatMetalTheme.purple,
+                            onSavedChanged: widget.onSavedChanged,
+                            onThemeChanged: widget.onThemeChanged,
+                          ),
+                        ),
+                      );
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.08),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 21,
+                            backgroundColor: AppTheme.primaryPurple,
+                            child: Text(
+                              name[0].toUpperCase(),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment:
+                              CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  name,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                if (handle.isNotEmpty)
+                                  Text(
+                                    '@$handle',
+                                    style: TextStyle(
+                                      color: Colors.white
+                                          .withValues(alpha: 0.62),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const Icon(
+                            Icons.bookmark_rounded,
+                            color: Color(0xFFD8C7FF),
+                            size: 20,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -620,12 +811,14 @@ class _CleanTabPlaceholder extends StatelessWidget {
 class DevUpFloatingNavBar extends StatelessWidget {
   final int currentIndex;
   final String userName;
+  final int unreadChatsCount;
   final ValueChanged<int> onTap;
 
   const DevUpFloatingNavBar({
     super.key,
     required this.currentIndex,
     required this.userName,
+    this.unreadChatsCount = 0,
     required this.onTap,
   });
 
@@ -669,6 +862,7 @@ class DevUpFloatingNavBar extends StatelessWidget {
                         : Icons.forum_outlined,
                     label: 'Chats',
                     selected: currentIndex == 1,
+                    badgeCount: unreadChatsCount,
                     onTap: () => onTap(1),
                   ),
                   _BarTabItem(
@@ -729,12 +923,14 @@ class _BarTabItem extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
+  final int badgeCount;
   final VoidCallback onTap;
 
   const _BarTabItem({
     required this.icon,
     required this.label,
     required this.selected,
+    this.badgeCount = 0,
     required this.onTap,
   });
 
@@ -758,10 +954,42 @@ class _BarTabItem extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              size: 22,
-              color: selected ? const Color(0xFFD8C7FF) : const Color(0xFFA1A1AA),
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Icon(
+                  icon,
+                  size: 22,
+                  color: selected
+                      ? const Color(0xFFD8C7FF)
+                      : const Color(0xFFA1A1AA),
+                ),
+                if (badgeCount > 0)
+                  Positioned(
+                    right: -6,
+                    top: -5,
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: const BoxDecoration(
+                        color: Color(0xFFEF4444),
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 15,
+                        minHeight: 15,
+                      ),
+                      child: Text(
+                        '$badgeCount',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
             if (selected) ...[
               const SizedBox(width: 6),

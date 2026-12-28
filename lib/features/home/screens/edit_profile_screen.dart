@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../../../core/constants/app_theme.dart';
 
@@ -27,9 +30,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   late final TextEditingController _nameController;
   late final TextEditingController _usernameController;
   late final TextEditingController _bioController;
-  late final TextEditingController _avatarController;
-  late final TextEditingController _bannerController;
 
+  Uint8List? _pickedAvatarBytes;
+  String? _pickedAvatarName;
   bool _isSaving = false;
 
   @override
@@ -38,8 +41,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nameController = TextEditingController(text: widget.name);
     _usernameController = TextEditingController(text: widget.username);
     _bioController = TextEditingController(text: widget.bio);
-    _avatarController = TextEditingController(text: widget.avatarUrl ?? '');
-    _bannerController = TextEditingController(text: widget.bannerUrl ?? '');
   }
 
   @override
@@ -47,9 +48,31 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nameController.dispose();
     _usernameController.dispose();
     _bioController.dispose();
-    _avatarController.dispose();
-    _bannerController.dispose();
     super.dispose();
+  }
+
+  Future<void> _pickProfilePhoto() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.image,
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+
+      final file = result.files.first;
+      final bytes = file.bytes ?? await file.readAsBytes();
+      if (!mounted) return;
+
+      setState(() {
+        _pickedAvatarBytes = bytes;
+        _pickedAvatarName = file.name;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open desktop gallery.')),
+      );
+    }
   }
 
   Future<void> _saveChanges() async {
@@ -57,22 +80,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final username =
     _usernameController.text.trim().replaceAll('@', '').toLowerCase();
     final bio = _bioController.text.trim();
-    final avatarUrl = _avatarController.text.trim();
-    final bannerUrl = _bannerController.text.trim();
 
     if (name.isEmpty || username.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Name and username cannot be empty.'),
-        ),
+        const SnackBar(content: Text('Name and username cannot be empty.')),
       );
       return;
     }
 
     setState(() => _isSaving = true);
 
-    // Return updated values locally (ready to wire to PUT /api/users/me).
-    await Future.delayed(const Duration(milliseconds: 200));
+    String? resolvedAvatar = widget.avatarUrl;
+    if (_pickedAvatarBytes != null) {
+      final ext = (_pickedAvatarName ?? 'png').split('.').last.toLowerCase();
+      final mime = ext == 'jpg' || ext == 'jpeg' ? 'image/jpeg' : 'image/png';
+      resolvedAvatar = 'data:$mime;base64,${base64Encode(_pickedAvatarBytes!)}';
+    }
 
     if (!mounted) return;
     setState(() => _isSaving = false);
@@ -80,14 +103,35 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       'name': name,
       'username': username,
       'bio': bio,
-      'avatarUrl': avatarUrl.isNotEmpty ? avatarUrl : null,
-      'bannerUrl': bannerUrl.isNotEmpty ? bannerUrl : null,
+      'avatarUrl': resolvedAvatar,
     });
+  }
+
+  ImageProvider? _avatarImage() {
+    if (_pickedAvatarBytes != null) {
+      return MemoryImage(_pickedAvatarBytes!);
+    }
+    final existing = widget.avatarUrl?.trim() ?? '';
+    if (existing.startsWith('data:image')) {
+      final base64Part = existing.split(',').last;
+      try {
+        return MemoryImage(base64Decode(base64Part));
+      } catch (_) {
+        return null;
+      }
+    }
+    if (existing.isNotEmpty) {
+      return NetworkImage(existing);
+    }
+    return null;
   }
 
   @override
   Widget build(BuildContext context) {
-    final previewAvatar = _avatarController.text.trim();
+    final avatarProvider = _avatarImage();
+    final initial = _nameController.text.trim().isNotEmpty
+        ? _nameController.text.trim()[0].toUpperCase()
+        : 'D';
 
     return Scaffold(
       backgroundColor: const Color(0xFF0E0B14),
@@ -131,31 +175,66 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 32),
         children: [
           Center(
-            child: CircleAvatar(
-              radius: 44,
-              backgroundColor: AppTheme.primaryPurple,
-              backgroundImage: previewAvatar.isNotEmpty
-                  ? NetworkImage(previewAvatar)
-                  : null,
-              child: previewAvatar.isEmpty
-                  ? Text(
-                _nameController.text.trim().isNotEmpty
-                    ? _nameController.text.trim()[0].toUpperCase()
-                    : 'D',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
+            child: Column(
+              children: [
+                GestureDetector(
+                  onTap: _pickProfilePhoto,
+                  child: Stack(
+                    alignment: Alignment.bottomRight,
+                    children: [
+                      CircleAvatar(
+                        radius: 44,
+                        backgroundColor: AppTheme.primaryPurple,
+                        backgroundImage: avatarProvider,
+                        child: avatarProvider == null
+                            ? Text(
+                          initial,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 34,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        )
+                            : null,
+                      ),
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF1F1929),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white24),
+                        ),
+                        child: const Icon(
+                          Icons.photo_library_rounded,
+                          size: 16,
+                          color: Color(0xFFD8C7FF),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              )
-                  : null,
+                const SizedBox(height: 10),
+                TextButton.icon(
+                  onPressed: _pickProfilePhoto,
+                  icon: const Icon(Icons.folder_open_rounded, size: 18),
+                  label: Text(
+                    _pickedAvatarName != null
+                        ? 'Change photo ($_pickedAvatarName)'
+                        : 'Choose from gallery',
+                  ),
+                  style: TextButton.styleFrom(
+                    foregroundColor: const Color(0xFFD8C7FF),
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 16),
           _InputLabel('Display Name'),
           _DarkInputField(
             controller: _nameController,
             hintText: 'Your full name',
+            onChanged: (_) => setState(() {}),
           ),
           const SizedBox(height: 16),
           _InputLabel('Username'),
@@ -171,20 +250,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             hintText: 'Tell developers what you build...',
             maxLines: 3,
           ),
-          const SizedBox(height: 16),
-          _InputLabel('Profile Picture URL'),
-          _DarkInputField(
-            controller: _avatarController,
-            hintText: 'https://...',
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 16),
-          _InputLabel('Profile Background URL'),
-          _DarkInputField(
-            controller: _bannerController,
-            hintText: 'https://...',
-          ),
-          const SizedBox(height: 28),
+          const SizedBox(height: 24),
           SizedBox(
             width: double.infinity,
             height: 50,

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -60,8 +61,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       if (result == null || result.files.isEmpty) return;
 
       final file = result.files.first;
-      final bytes = file.bytes ?? await file.readAsBytes();
-      if (!mounted) return;
+      Uint8List? bytes = file.bytes;
+      if (bytes == null && file.path != null && file.path!.isNotEmpty) {
+        bytes = await File(file.path!).readAsBytes();
+      }
+      if (!mounted || bytes == null) return;
 
       setState(() {
         _pickedAvatarBytes = bytes;

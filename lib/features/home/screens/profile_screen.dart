@@ -58,8 +58,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   late int _followersCount;
   late int _followingCount;
 
-  final List _followersList = [];
-  final List _followingList = [];
+  final _followersList = [];
+  final _followingList = [];
 
   @override
   void initState() {
@@ -86,7 +86,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final payload =
       jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))));
       return payload['userId']?.toString();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Profile token parse error: $e');
       return null;
     }
   }
@@ -106,8 +107,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
         final data = jsonDecode(res.body);
-        final user =
-        data is Map && data['user'] is Map ? data['user'] as Map : const {};
+        final user = data is Map && data['user'] is Map
+            ? Map.from(data['user'])
+            : const {};
         setState(() {
           _name = (user['name']?.toString() ?? '').trim().isNotEmpty
               ? user['name'].toString().trim()
@@ -125,18 +127,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _isFollowing = user['isFollowing'] == true;
 
           final rawFollowers =
-          user['followers'] is List ? user['followers'] as List : const [];
+          user['followers'] is Iterable ? user['followers'] : const [];
           final rawFollowing =
-          user['following'] is List ? user['following'] as List : const [];
-          _followersList
-            ..clear()
-            ..addAll(rawFollowers);
-          _followingList
-            ..clear()
-            ..addAll(rawFollowing);
+          user['following'] is Iterable ? user['following'] : const [];
+          _followersList.clear();
+          for (final f in rawFollowers) {
+            if (f is Map) _followersList.add(Map.from(f));
+          }
+          _followingList.clear();
+          for (final f in rawFollowing) {
+            if (f is Map) _followingList.add(Map.from(f));
+          }
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Fetch profile error: $e');
+    }
   }
 
   Future<void> _toggleFollow() async {
@@ -144,7 +150,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final token = widget.token;
     final targetId = widget.targetUserId?.trim();
 
-    if (token == null || token.isEmpty || targetId == null || targetId.isEmpty) {
+    if (token == null ||
+        token.isEmpty ||
+        targetId == null ||
+        targetId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Sign in again so your account token can follow users.'),
@@ -174,7 +183,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SnackBar(content: Text('Could not update follow status.')),
         );
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Follow toggle error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Network error while following.')),
@@ -247,8 +257,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       separatorBuilder: (context, index) =>
                       const SizedBox(height: 8),
                       itemBuilder: (context, index) {
-                        final item =
-                        list[index] is Map ? list[index] as Map : const {};
+                        final rawItem = list[index];
+                        final item = rawItem is Map ? rawItem : const {};
                         final itemId = (item['_id']?.toString() ?? '').trim();
                         final itemName =
                         (item['name']?.toString() ?? '').trim().isNotEmpty
@@ -350,7 +360,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _openSettings() {
-    Navigator.of(context).push(
+    Navigator.of(context)
+        .push(
       MaterialPageRoute(
         builder: (_) => ProfileSettingsScreen(
           userName: _cleanName,
@@ -361,7 +372,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           token: widget.token,
         ),
       ),
-    ).then((_) => _fetchLiveProfile());
+    )
+        .then((_) => _fetchLiveProfile());
   }
 
   void _openChat() {
@@ -426,38 +438,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       onTap: () => Navigator.of(context).pop(),
                     )
                   else
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 7,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF1A1622).withValues(alpha: 0.8),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.14),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            Icons.person_outline_rounded,
-                            size: 14,
-                            color: Color(0xFFD8C7FF),
-                          ),
-                          SizedBox(width: 6),
-                          Text(
-                            'DevUp Profile',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    const SizedBox(width: 1),
                   Material(
                     color: const Color(0xFF14111A).withValues(alpha: 0.9),
                     borderRadius: BorderRadius.circular(22),
@@ -619,35 +600,33 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                             ],
                           ),
-                          const SizedBox(height: 18),
-                          SizedBox(
-                            width: double.infinity,
-                            height: 50,
-                            child: ElevatedButton(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _isFollowing
-                                    ? const Color(0xFF2B2436)
-                                    : AppTheme.primaryPurple,
-                                foregroundColor: Colors.white,
-                                elevation: 0,
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(25),
+                          if (!widget.isSelf) ...[
+                            const SizedBox(height: 18),
+                            SizedBox(
+                              width: double.infinity,
+                              height: 50,
+                              child: ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: _isFollowing
+                                      ? const Color(0xFF2B2436)
+                                      : AppTheme.primaryPurple,
+                                  foregroundColor: Colors.white,
+                                  elevation: 0,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(25),
+                                  ),
                                 ),
-                              ),
-                              onPressed: widget.isSelf
-                                  ? _openSettings
-                                  : _toggleFollow,
-                              child: Text(
-                                widget.isSelf
-                                    ? 'Open Settings'
-                                    : (_isFollowing ? 'Following' : 'Follow'),
-                                style: const TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
+                                onPressed: _toggleFollow,
+                                child: Text(
+                                  _isFollowing ? 'Following' : 'Follow',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 12),
                           Center(
                             child: Container(

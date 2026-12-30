@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../home/models/snap_story.dart';
+import '../models/snap_story.dart';
 
 class SnapViewerScreen extends StatelessWidget {
   final SnapStory snap;

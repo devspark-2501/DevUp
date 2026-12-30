@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
@@ -26,40 +28,45 @@ class CreateSnapScreen extends StatefulWidget {
 
 class _CreateSnapScreenState extends State<CreateSnapScreen> {
   final _captionController = TextEditingController();
+  final _transformController = TransformationController();
+  final _focusNode = FocusNode();
 
-  static const List<Color> _paletteColors = [
+  static const List<Color> _swatches = [
     Color(0xFFFFFFFF),
-    Color(0xFF0E0B14),
+    Color(0xFF18181B),
     Color(0xFF7C3AED),
-    Color(0xFFDC2626),
-    Color(0xFF2563EB),
-    Color(0xFFDB2777),
-    Color(0xFFFACC15),
-    Color(0xFF4ADE80),
+    Color(0xFFEC4899),
+    Color(0xFF3B82F6),
+    Color(0xFFF59E0B),
+    Color(0xFF10B981),
   ];
 
-  static const List<Color> _canvasPresets = [
-    Color(0xFF1A1426),
-    Color(0xFF2A121A),
-    Color(0xFF111D33),
-    Color(0xFF281224),
-    Color(0xFF13221A),
-  ];
-
-  Color _textColor = const Color(0xFFFFFFFF);
-  Color _canvasColor = const Color(0xFF1A1426);
-  bool _editingTextColor = true;
-  Uint8List? _pastedImageBytes;
+  Color _textColor = Colors.white;
+  Color _canvasColor = const Color(0xFF1D162B);
+  bool _pickTextColor = true;
+  bool _fillWholeFrame = false; // false = fill/cover, true = whole/contain
+  double _zoom = 1.0;
+  Uint8List? _imageBytes;
   Offset _textOffset = Offset.zero;
   bool _isPosting = false;
 
   @override
   void dispose() {
     _captionController.dispose();
+    _transformController.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
-  Future<void> _pickImageFromGallery() async {
+  void _setZoom(double nextZoom) {
+    final clamped = nextZoom.clamp(1.0, 4.0);
+    setState(() {
+      _zoom = clamped;
+      _transformController.value = Matrix4.identity()..scale(clamped);
+    });
+  }
+
+  Future<void> _pickImage() async {
     try {
       final res = await FilePicker.platform.pickFiles(
         type: FileType.image,
@@ -72,39 +79,41 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
       if (bytes == null && file.path != null && file.path!.isNotEmpty) {
         bytes = await File(file.path!).readAsBytes();
       }
-
       if (!mounted || bytes == null) return;
-      setState(() => _pastedImageBytes = bytes);
+
+      setState(() {
+        _imageBytes = bytes;
+        _setZoom(1.0);
+      });
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not pick image from gallery.')),
+        const SnackBar(content: Text('Could not open gallery.')),
       );
     }
   }
 
-  Future<void> _postSnap() async {
+  Future<void> _shareSnap() async {
     if (_isPosting) return;
-
     final caption = _captionController.text.trim();
-    if (caption.isEmpty && _pastedImageBytes == null) {
+    if (caption.isEmpty && _imageBytes == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Add text or paste an image first.')),
+        const SnackBar(content: Text('Type a note or add a photo first.')),
       );
       return;
     }
 
-    final cleanHandle = (widget.authorHandle ?? '').replaceAll('@', '').trim();
+    final handle = (widget.authorHandle ?? '').replaceAll('@', '').trim();
     final snap = SnapStory(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       authorName: widget.authorName.trim().isNotEmpty
           ? widget.authorName.trim()
           : 'Developer',
-      authorHandle: cleanHandle,
+      authorHandle: handle,
       caption: caption,
       canvasColor: _canvasColor,
       textColor: _textColor,
-      imageBytes: _pastedImageBytes,
+      imageBytes: _imageBytes,
       createdAt: DateTime.now(),
     );
 
@@ -121,9 +130,9 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
           },
           body: jsonEncode(snap.toJson()),
         )
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 8));
       } catch (_) {
-        // Still return snap locally if offline.
+        // Keep local snap if request times out or fails.
       } finally {
         if (mounted) setState(() => _isPosting = false);
       }
@@ -133,222 +142,311 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
     Navigator.of(context).pop(snap);
   }
 
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.equal ||
+        key == LogicalKeyboardKey.add ||
+        key == LogicalKeyboardKey.numpadAdd) {
+      _setZoom(_zoom + 0.25);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.minus ||
+        key == LogicalKeyboardKey.numpadSubtract) {
+      _setZoom(_zoom - 0.25);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final activeColors = _editingTextColor ? _paletteColors : _canvasPresets;
-    final currentColor = _editingTextColor ? _textColor : _canvasColor;
+    final colors = _swatches;
+    final activeColor = _pickTextColor ? _textColor : _canvasColor;
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF0E0B14),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0E0B14),
-        foregroundColor: Colors.white,
-        elevation: 0,
-        leading: IconButton(
-          icon: const Icon(Icons.close_rounded),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        title: const Text(
-          'Create Snap',
-          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Paste Image',
-            icon: const Icon(Icons.photo_library_rounded),
-            onPressed: _pickImageFromGallery,
-          ),
-          if (_pastedImageBytes != null)
-            IconButton(
-              tooltip: 'Remove Image',
-              icon: const Icon(Icons.hide_image_outlined),
-              onPressed: () => setState(() => _pastedImageBytes = null),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: TextButton(
-              onPressed: _isPosting ? null : _postSnap,
-              child: const Text(
-                'Share',
-                style: TextStyle(
-                  color: Color(0xFFD8C7FF),
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15,
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(24),
-                child: Container(
-                  width: double.infinity,
-                  color: _canvasColor,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (_pastedImageBytes != null)
-                        Image.memory(
-                          _pastedImageBytes!,
-                          fit: BoxFit.cover,
-                        ),
-                      Transform.translate(
-                        offset: _textOffset,
-                        child: GestureDetector(
-                          onPanUpdate: (details) {
-                            setState(() {
-                              _textOffset += details.delta;
-                            });
-                          },
-                          child: Center(
-                            child: Padding(
-                              padding:
-                              const EdgeInsets.symmetric(horizontal: 24),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.black.withValues(alpha: 0.35),
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                                child: TextField(
-                                  controller: _captionController,
-                                  textAlign: TextAlign.center,
-                                  maxLines: null,
-                                  onChanged: (_) => setState(() {}),
-                                  style: TextStyle(
-                                    color: _textColor,
-                                    fontSize: 22,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                  decoration: InputDecoration(
-                                    border: InputBorder.none,
-                                    hintText: "What's up? Tap to type...",
-                                    hintStyle: TextStyle(
-                                      color: _textColor.withValues(alpha: 0.55),
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
+    return Focus(
+      focusNode: _focusNode,
+      onKeyEvent: _handleKeyEvent,
+      child: Scaffold(
+        backgroundColor: const Color(0xFF0B0910),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Full-bleed story canvas
+            Container(color: _canvasColor),
+            if (_imageBytes != null)
+              InteractiveViewer(
+                transformationController: _transformController,
+                minScale: 1.0,
+                maxScale: 4.0,
+                onInteractionEnd: (details) {
+                  final scale =
+                  _transformController.value.getMaxScaleOnAxis();
+                  setState(() => _zoom = scale.clamp(1.0, 4.0));
+                },
+                child: SizedBox.expand(
+                  child: Image.memory(
+                    _imageBytes!,
+                    fit: _fillWholeFrame ? BoxFit.contain : BoxFit.cover,
                   ),
                 ),
               ),
-            ),
-          ),
-          SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 6, 16, 14),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      ChoiceChip(
-                        label: const Text('Text Color'),
-                        selected: _editingTextColor,
-                        selectedColor: AppTheme.primaryPurple,
-                        backgroundColor: const Color(0xFF18141F),
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                        onSelected: (_) =>
-                            setState(() => _editingTextColor = true),
+            // Story caption overlay (drag to reposition)
+            Transform.translate(
+              offset: _textOffset,
+              child: GestureDetector(
+                onPanUpdate: (d) => setState(() => _textOffset += d.delta),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 28),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 10,
                       ),
-                      const SizedBox(width: 10),
-                      ChoiceChip(
-                        label: const Text('Backdrop'),
-                        selected: !_editingTextColor,
-                        selectedColor: AppTheme.primaryPurple,
-                        backgroundColor: const Color(0xFF18141F),
-                        labelStyle: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                        onSelected: (_) =>
-                            setState(() => _editingTextColor = false),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.35),
+                        borderRadius: BorderRadius.circular(16),
                       ),
-                      const SizedBox(width: 10),
-                      OutlinedButton.icon(
-                        onPressed: _pickImageFromGallery,
-                        icon: const Icon(
-                          Icons.add_photo_alternate_rounded,
-                          size: 16,
+                      child: TextField(
+                        controller: _captionController,
+                        textAlign: TextAlign.center,
+                        maxLines: null,
+                        onChanged: (_) => setState(() {}),
+                        style: TextStyle(
+                          color: _textColor,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
                         ),
-                        label: const Text('Gallery'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFD8C7FF),
-                          side: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.16),
+                        decoration: InputDecoration(
+                          border: InputBorder.none,
+                          hintText: 'Say what you are up to...',
+                          hintStyle: TextStyle(
+                            color: _textColor.withValues(alpha: 0.55),
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  SizedBox(
-                    height: 36,
-                    child: ListView.separated(
-                      scrollDirection: Axis.horizontal,
-                      itemCount: activeColors.length,
-                      separatorBuilder: (context, index) =>
-                      const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final color = activeColors[index];
-                        final selected =
-                            color.toARGB32() == currentColor.toARGB32();
-                        return GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              if (_editingTextColor) {
-                                _textColor = color;
-                              } else {
-                                _canvasColor = color;
-                              }
-                            });
-                          },
-                          child: Container(
-                            width: 34,
-                            height: 34,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              color: color,
-                              border: Border.all(
-                                color: selected
-                                    ? Colors.white
-                                    : Colors.white.withValues(alpha: 0.25),
-                                width: selected ? 2.5 : 1,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
                     ),
                   ),
-                ],
+                ),
               ),
             ),
+            // Top bar
+            SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: Row(
+                  children: [
+                    _GlassCircleButton(
+                      icon: Icons.close_rounded,
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                    const Spacer(),
+                    if (_imageBytes != null) ...[
+                      _GlassPillButton(
+                        label: _fillWholeFrame ? 'Whole' : 'Fill',
+                        icon: _fillWholeFrame
+                            ? Icons.fit_screen_rounded
+                            : Icons.crop_free_rounded,
+                        onTap: () => setState(
+                              () => _fillWholeFrame = !_fillWholeFrame,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      _GlassCircleButton(
+                        icon: Icons.remove_rounded,
+                        onTap: () => _setZoom(_zoom - 0.25),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        child: Text(
+                          '${(_zoom * 100).round()}%',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      _GlassCircleButton(
+                        icon: Icons.add_rounded,
+                        onTap: () => _setZoom(_zoom + 0.25),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    _GlassCircleButton(
+                      icon: Icons.photo_library_rounded,
+                      onTap: _pickImage,
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(
+                      onPressed: _isPosting ? null : _shareSnap,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: AppTheme.primaryPurple,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                      ),
+                      child: const Text(
+                        'Share',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Bottom color & mode bar
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: SafeArea(
+                top: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          _GlassPillButton(
+                            label: 'Text',
+                            icon: Icons.format_color_text_rounded,
+                            active: _pickTextColor,
+                            onTap: () => setState(() => _pickTextColor = true),
+                          ),
+                          const SizedBox(width: 8),
+                          _GlassPillButton(
+                            label: 'Bg',
+                            icon: Icons.format_color_fill_rounded,
+                            active: !_pickTextColor,
+                            onTap: () => setState(() => _pickTextColor = false),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      SizedBox(
+                        height: 32,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: colors.length,
+                          separatorBuilder: (context, index) =>
+                          const SizedBox(width: 10),
+                          itemBuilder: (context, index) {
+                            final c = colors[index];
+                            final selected =
+                                c.toARGB32() == activeColor.toARGB32();
+                            return GestureDetector(
+                              onTap: () => setState(() {
+                                if (_pickTextColor) {
+                                  _textColor = c;
+                                } else {
+                                  _canvasColor = c;
+                                }
+                              }),
+                              child: Container(
+                                width: 30,
+                                height: 30,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: c,
+                                  border: Border.all(
+                                    color: selected
+                                        ? const Color(0xFFD8C7FF)
+                                        : Colors.white38,
+                                    width: selected ? 2.5 : 1,
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassCircleButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback onTap;
+
+  const _GlassCircleButton({required this.icon, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withValues(alpha: 0.45),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: Icon(icon, color: Colors.white, size: 19),
+        ),
+      ),
+    );
+  }
+}
+
+class _GlassPillButton extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final VoidCallback onTap;
+  final bool active;
+
+  const _GlassPillButton({
+    required this.label,
+    required this.icon,
+    required this.onTap,
+    this.active = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: active
+          ? AppTheme.primaryPurple.withValues(alpha: 0.75)
+          : Colors.black.withValues(alpha: 0.45),
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: Colors.white, size: 15),
+              const SizedBox(width: 5),
+              Text(
+                label,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

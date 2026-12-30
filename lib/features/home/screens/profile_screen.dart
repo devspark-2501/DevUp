@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:ui';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -201,7 +200,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF18141F),
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -218,7 +217,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
+                      color: AppTheme.textDark.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(4),
                     ),
                   ),
@@ -227,22 +226,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Text(
                   '$title (${list.length})',
                   style: const TextStyle(
-                    color: Colors.white,
+                    color: AppTheme.textDark,
                     fontSize: 18,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 const SizedBox(height: 12),
                 if (list.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 20),
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
                     child: Center(
                       child: Text(
-                        showFollowers
-                            ? 'No followers yet.'
-                            : 'Not following anyone yet.',
+                        'No connections yet.',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.62),
+                          color: Color(0xFF6E6E73),
                           fontSize: 13.5,
                         ),
                       ),
@@ -289,15 +286,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           title: Text(
                             itemName,
                             style: const TextStyle(
-                              color: Colors.white,
+                              color: AppTheme.textDark,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
                           subtitle: itemHandle.isNotEmpty
                               ? Text(
                             '@$itemHandle',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.62),
+                            style: const TextStyle(
+                              color: AppTheme.primaryPurple,
                               fontSize: 12,
                             ),
                           )
@@ -413,11 +410,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       extendBody: true,
-      backgroundColor: const Color(0xFF121017),
+      backgroundColor: const Color(0xFFF6F3FC),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          _ProfileBackdrop(
+          _LightProfileBackdrop(
             photoUrl: photoUrl,
             initial: _cleanName[0].toUpperCase(),
             onImageError: () {
@@ -433,14 +430,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   if (!widget.isSelf)
-                    _TopCircleIconButton(
+                    _LightCircleButton(
                       icon: Icons.arrow_back_ios_new_rounded,
                       onTap: () => Navigator.of(context).pop(),
                     )
                   else
                     const SizedBox(width: 1),
                   Material(
-                    color: const Color(0xFF14111A).withValues(alpha: 0.9),
+                    color: Colors.white,
+                    elevation: 1,
                     borderRadius: BorderRadius.circular(22),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(22),
@@ -453,7 +451,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         decoration: BoxDecoration(
                           borderRadius: BorderRadius.circular(22),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.18),
+                            color: AppTheme.primaryPurple.withValues(alpha: 0.18),
                           ),
                         ),
                         child: const Row(
@@ -462,13 +460,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             Icon(
                               Icons.settings_rounded,
                               size: 15,
-                              color: Colors.white,
+                              color: AppTheme.textDark,
                             ),
                             SizedBox(width: 7),
                             Text(
                               'Settings',
                               style: TextStyle(
-                                color: Colors.white,
+                                color: AppTheme.textDark,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w700,
                               ),
@@ -488,159 +486,144 @@ class _ProfileScreenState extends State<ProfileScreen> {
               bottom: false,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 104),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(30),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(30),
-                        color: const Color(0xFF18141F).withValues(alpha: 0.88),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.12),
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.fromLTRB(22, 22, 22, 20),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(28),
+                    color: Colors.white,
+                    border: Border.all(
+                      color: AppTheme.primaryPurple.withValues(alpha: 0.14),
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _cleanName,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: AppTheme.textDark,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                          letterSpacing: -0.6,
                         ),
                       ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                      const SizedBox(height: 8),
+                      Row(
                         children: [
-                          Text(
-                            _cleanName,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 32,
-                              fontWeight: FontWeight.w800,
-                              height: 1.08,
-                              letterSpacing: -0.8,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '@$_cleanHandle',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.68),
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              _GlassActionCircle(
-                                filled: _isStarred,
-                                onTap: () =>
-                                    setState(() => _isStarred = !_isStarred),
-                                child: Icon(
-                                  _isStarred
-                                      ? Icons.star_rounded
-                                      : Icons.star_outline_rounded,
-                                  color: _isStarred
-                                      ? const Color(0xFF14111A)
-                                      : Colors.white,
-                                  size: 20,
-                                ),
-                              ),
-                              if (!widget.isSelf) ...[
-                                const SizedBox(width: 10),
-                                _GlassActionCircle(
-                                  filled: true,
-                                  onTap: _openChat,
-                                  child: const Icon(
-                                    Icons.mail_outline_rounded,
-                                    color: Color(0xFF14111A),
-                                    size: 19,
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                          if (bioText.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              bioText,
-                              maxLines: 3,
+                          Expanded(
+                            child: Text(
+                              '@$_cleanHandle',
+                              maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.82),
+                              style: const TextStyle(
+                                color: AppTheme.primaryPurple,
                                 fontSize: 13.5,
-                                height: 1.4,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
-                          ],
-                          const SizedBox(height: 18),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: GestureDetector(
-                                  onTap: () =>
-                                      _openConnectionsSheet(showFollowers: true),
-                                  child: _StatBlock(
-                                    value: '$_followersCount',
-                                    label: 'Followers',
-                                  ),
-                                ),
-                              ),
-                              Expanded(
-                                child: GestureDetector(
-                                  onTap: () =>
-                                      _openConnectionsSheet(showFollowers: false),
-                                  child: _StatBlock(
-                                    value: '$_followingCount',
-                                    label: 'Following',
-                                  ),
-                                ),
-                              ),
-                            ],
+                          ),
+                          const SizedBox(width: 10),
+                          _ActionCircle(
+                            filled: _isStarred,
+                            onTap: () =>
+                                setState(() => _isStarred = !_isStarred),
+                            child: Icon(
+                              _isStarred
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              color: _isStarred
+                                  ? Colors.white
+                                  : AppTheme.textDark,
+                              size: 20,
+                            ),
                           ),
                           if (!widget.isSelf) ...[
-                            const SizedBox(height: 18),
-                            SizedBox(
-                              width: double.infinity,
-                              height: 50,
-                              child: ElevatedButton(
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: _isFollowing
-                                      ? const Color(0xFF2B2436)
-                                      : AppTheme.primaryPurple,
-                                  foregroundColor: Colors.white,
-                                  elevation: 0,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(25),
-                                  ),
-                                ),
-                                onPressed: _toggleFollow,
-                                child: Text(
-                                  _isFollowing ? 'Following' : 'Follow',
-                                  style: const TextStyle(
-                                    fontSize: 15,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
+                            const SizedBox(width: 10),
+                            _ActionCircle(
+                              filled: true,
+                              onTap: _openChat,
+                              child: const Icon(
+                                Icons.mail_outline_rounded,
+                                color: Colors.white,
+                                size: 19,
                               ),
                             ),
                           ],
-                          const SizedBox(height: 12),
-                          Center(
-                            child: Container(
-                              width: 40,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.25),
-                                borderRadius: BorderRadius.circular(4),
+                        ],
+                      ),
+                      if (bioText.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          bioText,
+                          maxLines: 3,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFF4B5563),
+                            fontSize: 13.5,
+                            height: 1.4,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 18),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () =>
+                                  _openConnectionsSheet(showFollowers: true),
+                              child: _StatBlock(
+                                value: '$_followersCount',
+                                label: 'Followers',
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: GestureDetector(
+                              onTap: () =>
+                                  _openConnectionsSheet(showFollowers: false),
+                              child: _StatBlock(
+                                value: '$_followingCount',
+                                label: 'Following',
                               ),
                             ),
                           ),
                         ],
                       ),
-                    ),
+                      if (!widget.isSelf) ...[
+                        const SizedBox(height: 18),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 50,
+                          child: ElevatedButton(
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: _isFollowing
+                                  ? const Color(0xFFEDE9FE)
+                                  : AppTheme.primaryPurple,
+                              foregroundColor: _isFollowing
+                                  ? AppTheme.primaryPurple
+                                  : Colors.white,
+                              elevation: 0,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(25),
+                              ),
+                            ),
+                            onPressed: _toggleFollow,
+                            child: Text(
+                              _isFollowing ? 'Following' : 'Follow',
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
@@ -675,12 +658,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 }
 
-class _ProfileBackdrop extends StatelessWidget {
+class _LightProfileBackdrop extends StatelessWidget {
   final String? photoUrl;
   final String initial;
   final VoidCallback onImageError;
 
-  const _ProfileBackdrop({
+  const _LightProfileBackdrop({
     required this.photoUrl,
     required this.initial,
     required this.onImageError,
@@ -692,16 +675,16 @@ class _ProfileBackdrop extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         Container(
-          color: const Color(0xFF1F1929),
+          color: const Color(0xFFF6F3FC),
           alignment: Alignment.topCenter,
           child: Padding(
-            padding: const EdgeInsets.only(top: 130),
+            padding: const EdgeInsets.only(top: 120),
             child: Text(
               initial,
               style: TextStyle(
                 fontSize: 168,
                 fontWeight: FontWeight.w900,
-                color: Colors.white.withValues(alpha: 0.08),
+                color: AppTheme.primaryPurple.withValues(alpha: 0.1),
                 height: 1.0,
               ),
             ),
@@ -721,11 +704,11 @@ class _ProfileBackdrop extends StatelessWidget {
   }
 }
 
-class _TopCircleIconButton extends StatelessWidget {
+class _LightCircleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
-  const _TopCircleIconButton({
+  const _LightCircleButton({
     required this.icon,
     required this.onTap,
   });
@@ -733,27 +716,30 @@ class _TopCircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: const Color(0xFF14111A).withValues(alpha: 0.84),
-      shape: const CircleBorder(),
+      color: Colors.white,
+      elevation: 1,
+      shape: CircleBorder(
+        side: BorderSide(color: AppTheme.primaryPurple.withValues(alpha: 0.16)),
+      ),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
         child: SizedBox(
           width: 40,
           height: 40,
-          child: Icon(icon, color: Colors.white, size: 18),
+          child: Icon(icon, color: AppTheme.textDark, size: 18),
         ),
       ),
     );
   }
 }
 
-class _GlassActionCircle extends StatelessWidget {
+class _ActionCircle extends StatelessWidget {
   final bool filled;
   final Widget child;
   final VoidCallback onTap;
 
-  const _GlassActionCircle({
+  const _ActionCircle({
     required this.filled,
     required this.child,
     required this.onTap,
@@ -768,9 +754,9 @@ class _GlassActionCircle extends StatelessWidget {
         height: 38,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: filled ? Colors.white : const Color(0xFF2B2436),
+          color: filled ? AppTheme.primaryPurple : const Color(0xFFF3F0FA),
           border: Border.all(
-            color: Colors.white.withValues(alpha: 0.16),
+            color: AppTheme.primaryPurple.withValues(alpha: 0.2),
           ),
         ),
         alignment: Alignment.center,
@@ -797,7 +783,7 @@ class _StatBlock extends StatelessWidget {
         Text(
           value,
           style: const TextStyle(
-            color: Colors.white,
+            color: AppTheme.textDark,
             fontSize: 18,
             fontWeight: FontWeight.w800,
           ),
@@ -805,8 +791,8 @@ class _StatBlock extends StatelessWidget {
         const SizedBox(height: 2),
         Text(
           label,
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.62),
+          style: const TextStyle(
+            color: Color(0xFF6E6E73),
             fontSize: 12,
             fontWeight: FontWeight.w500,
           ),

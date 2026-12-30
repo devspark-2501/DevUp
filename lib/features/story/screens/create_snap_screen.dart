@@ -31,20 +31,10 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
   final _transformController = TransformationController();
   final _focusNode = FocusNode();
 
-  static const List<Color> _swatches = [
-    Color(0xFFFFFFFF),
-    Color(0xFF18181B),
-    Color(0xFF7C3AED),
-    Color(0xFFEC4899),
-    Color(0xFF3B82F6),
-    Color(0xFFF59E0B),
-    Color(0xFF10B981),
-  ];
-
-  Color _textColor = Colors.white;
-  Color _canvasColor = const Color(0xFF1D162B);
+  Color _textColor = AppTheme.textDark;
+  Color _canvasColor = const Color(0xFFF6F3FC);
   bool _pickTextColor = true;
-  bool _fillWholeFrame = false; // false = fill/cover, true = whole/contain
+  bool _fillWholeFrame = false;
   double _zoom = 1.0;
   Uint8List? _imageBytes;
   Offset _textOffset = Offset.zero;
@@ -63,6 +53,25 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
     setState(() {
       _zoom = clamped;
       _transformController.value = Matrix4.identity()..scale(clamped);
+    });
+  }
+
+  void _cycleActiveColor() {
+    const palette = [
+      AppTheme.textDark,
+      AppTheme.primaryPurple,
+      Color(0xFFF6F3FC),
+      Colors.white,
+    ];
+    final current = _pickTextColor ? _textColor : _canvasColor;
+    final idx = palette.indexWhere((c) => c.toARGB32() == current.toARGB32());
+    final next = palette[(idx + 1) % palette.length];
+    setState(() {
+      if (_pickTextColor) {
+        _textColor = next;
+      } else {
+        _canvasColor = next;
+      }
     });
   }
 
@@ -85,7 +94,8 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
         _imageBytes = bytes;
         _setZoom(1.0);
       });
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Pick snap image failed: $e');
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Could not open gallery.')),
@@ -131,8 +141,8 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
           body: jsonEncode(snap.toJson()),
         )
             .timeout(const Duration(seconds: 8));
-      } catch (_) {
-        // Keep local snap if request times out or fails.
+      } catch (e) {
+        debugPrint('Snap upload failed: $e');
       } finally {
         if (mounted) setState(() => _isPosting = false);
       }
@@ -161,25 +171,21 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = _swatches;
-    final activeColor = _pickTextColor ? _textColor : _canvasColor;
-
     return Focus(
       focusNode: _focusNode,
       onKeyEvent: _handleKeyEvent,
       child: Scaffold(
-        backgroundColor: const Color(0xFF0B0910),
+        backgroundColor: const Color(0xFFF6F3FC),
         body: Stack(
           fit: StackFit.expand,
           children: [
-            // Full-bleed story canvas
             Container(color: _canvasColor),
             if (_imageBytes != null)
               InteractiveViewer(
                 transformationController: _transformController,
                 minScale: 1.0,
                 maxScale: 4.0,
-                onInteractionEnd: (details) {
+                onInteractionEnd: (_) {
                   final scale =
                   _transformController.value.getMaxScaleOnAxis();
                   setState(() => _zoom = scale.clamp(1.0, 4.0));
@@ -191,7 +197,6 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                   ),
                 ),
               ),
-            // Story caption overlay (drag to reposition)
             Transform.translate(
               offset: _textOffset,
               child: GestureDetector(
@@ -201,12 +206,15 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 28),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 10,
+                        horizontal: 18,
+                        vertical: 12,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.black.withValues(alpha: 0.35),
-                        borderRadius: BorderRadius.circular(16),
+                        color: Colors.white.withValues(alpha: 0.92),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: AppTheme.primaryPurple.withValues(alpha: 0.18),
+                        ),
                       ),
                       child: TextField(
                         controller: _captionController,
@@ -222,7 +230,7 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                           border: InputBorder.none,
                           hintText: 'Say what you are up to...',
                           hintStyle: TextStyle(
-                            color: _textColor.withValues(alpha: 0.55),
+                            color: AppTheme.textDark.withValues(alpha: 0.45),
                             fontSize: 20,
                             fontWeight: FontWeight.w700,
                           ),
@@ -233,19 +241,18 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                 ),
               ),
             ),
-            // Top bar
             SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: Row(
                   children: [
-                    _GlassCircleButton(
+                    _LightCircleButton(
                       icon: Icons.close_rounded,
                       onTap: () => Navigator.of(context).pop(),
                     ),
                     const Spacer(),
                     if (_imageBytes != null) ...[
-                      _GlassPillButton(
+                      _LightPillButton(
                         label: _fillWholeFrame ? 'Whole' : 'Fill',
                         icon: _fillWholeFrame
                             ? Icons.fit_screen_rounded
@@ -255,7 +262,7 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
-                      _GlassCircleButton(
+                      _LightCircleButton(
                         icon: Icons.remove_rounded,
                         onTap: () => _setZoom(_zoom - 0.25),
                       ),
@@ -264,19 +271,19 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                         child: Text(
                           '${(_zoom * 100).round()}%',
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: AppTheme.textDark,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
                       ),
-                      _GlassCircleButton(
+                      _LightCircleButton(
                         icon: Icons.add_rounded,
                         onTap: () => _setZoom(_zoom + 0.25),
                       ),
                       const SizedBox(width: 8),
                     ],
-                    _GlassCircleButton(
+                    _LightCircleButton(
                       icon: Icons.photo_library_rounded,
                       onTap: _pickImage,
                     ),
@@ -303,7 +310,6 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                 ),
               ),
             ),
-            // Bottom color & mode bar
             Positioned(
               left: 0,
               right: 0,
@@ -311,65 +317,28 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
               child: SafeArea(
                 top: false,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          _GlassPillButton(
-                            label: 'Text',
-                            icon: Icons.format_color_text_rounded,
-                            active: _pickTextColor,
-                            onTap: () => setState(() => _pickTextColor = true),
-                          ),
-                          const SizedBox(width: 8),
-                          _GlassPillButton(
-                            label: 'Bg',
-                            icon: Icons.format_color_fill_rounded,
-                            active: !_pickTextColor,
-                            onTap: () => setState(() => _pickTextColor = false),
-                          ),
-                        ],
+                      _LightPillButton(
+                        label: 'Text',
+                        icon: Icons.format_color_text_rounded,
+                        active: _pickTextColor,
+                        onTap: () => setState(() => _pickTextColor = true),
                       ),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        height: 32,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: colors.length,
-                          separatorBuilder: (context, index) =>
-                          const SizedBox(width: 10),
-                          itemBuilder: (context, index) {
-                            final c = colors[index];
-                            final selected =
-                                c.toARGB32() == activeColor.toARGB32();
-                            return GestureDetector(
-                              onTap: () => setState(() {
-                                if (_pickTextColor) {
-                                  _textColor = c;
-                                } else {
-                                  _canvasColor = c;
-                                }
-                              }),
-                              child: Container(
-                                width: 30,
-                                height: 30,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: c,
-                                  border: Border.all(
-                                    color: selected
-                                        ? const Color(0xFFD8C7FF)
-                                        : Colors.white38,
-                                    width: selected ? 2.5 : 1,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                      const SizedBox(width: 8),
+                      _LightPillButton(
+                        label: 'Bg',
+                        icon: Icons.format_color_fill_rounded,
+                        active: !_pickTextColor,
+                        onTap: () => setState(() => _pickTextColor = false),
+                      ),
+                      const SizedBox(width: 8),
+                      _LightPillButton(
+                        label: 'Tone',
+                        icon: Icons.auto_awesome_rounded,
+                        onTap: _cycleActiveColor,
                       ),
                     ],
                   ),
@@ -383,36 +352,39 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
   }
 }
 
-class _GlassCircleButton extends StatelessWidget {
+class _LightCircleButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onTap;
 
-  const _GlassCircleButton({required this.icon, required this.onTap});
+  const _LightCircleButton({required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.black.withValues(alpha: 0.45),
-      shape: const CircleBorder(),
+      color: Colors.white,
+      elevation: 1,
+      shape: CircleBorder(
+        side: BorderSide(color: AppTheme.primaryPurple.withValues(alpha: 0.16)),
+      ),
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(9),
-          child: Icon(icon, color: Colors.white, size: 19),
+        child: const Padding(
+          padding: EdgeInsets.all(9),
+          child: Icon(Icons.close_rounded, color: AppTheme.textDark, size: 19),
         ),
       ),
     );
   }
 }
 
-class _GlassPillButton extends StatelessWidget {
+class _LightPillButton extends StatelessWidget {
   final String label;
   final IconData icon;
   final VoidCallback onTap;
   final bool active;
 
-  const _GlassPillButton({
+  const _LightPillButton({
     required this.label,
     required this.icon,
     required this.onTap,
@@ -422,24 +394,27 @@ class _GlassPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: active
-          ? AppTheme.primaryPurple.withValues(alpha: 0.75)
-          : Colors.black.withValues(alpha: 0.45),
+      color: active ? AppTheme.primaryPurple : Colors.white,
+      elevation: 1,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon, color: Colors.white, size: 15),
+              Icon(
+                icon,
+                color: active ? Colors.white : AppTheme.textDark,
+                size: 15,
+              ),
               const SizedBox(width: 5),
               Text(
                 label,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: active ? Colors.white : AppTheme.textDark,
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),

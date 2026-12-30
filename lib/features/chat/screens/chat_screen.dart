@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -41,9 +42,10 @@ class _ChatScreenState extends State<ChatScreen> {
   io.Socket? _socket;
   String? _conversationId;
   String? _myUserId;
-  final List _messages = [];
+  final List> _messages = [];
   final Set<int> _revealedTimelines = {};
   bool _isLoading = true;
+  bool _isSending = false;
   late bool _isSavedContact;
   late ChatMetalTheme _selectedTheme;
 
@@ -78,14 +80,18 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _initChat() async {
     try {
-      final response = await http.post(
+      final response = await http
+          .post(
         Uri.parse('${ApiConstants.baseUrl}/chats/open'),
         headers: {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ${widget.token}',
         },
         body: jsonEncode({'targetUserId': widget.targetUserId}),
-      );
+      )
+          .timeout(const Duration(seconds: 8));
+
+      if (!mounted) return;
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(response.body);
@@ -95,18 +101,23 @@ class _ChatScreenState extends State<ChatScreen> {
           _messages
             ..clear()
             ..addAll(
-              rawMessages.map((m) => Map<String, dynamic>.from(m as Map)),
+              rawMessages
+                  .whereType()
+                  .map((m) => Map<String, dynamic>.from(m)),
             );
-          _isLoading = false;
         });
         _connectSocket();
         _emitMarkSeen();
         _scrollToBottom();
-      } else {
+      }
+    } on TimeoutException {
+      // Stop spinning on timeout so the user can still see the screen.
+    } catch (_) {
+      // Keep list empty on network/parse error.
+    } finally {
+      if (mounted) {
         setState(() => _isLoading = false);
       }
-    } catch (_) {
-      if (mounted) setState(() => _isLoading = false);
     }
   }
 
@@ -118,6 +129,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _connectSocket() {
     final socketUrl = ApiConstants.baseUrl.replaceAll('/api', '');
+    _socket?.dispose();
     _socket = io.io(
       socketUrl,
       io.OptionBuilder()
@@ -152,7 +164,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (readerId == null || readerId == _myUserId) return;
       setState(() {
         for (final msg in _messages) {
-          if (msg is Map && msg['senderId']?.toString() == _myUserId) {
+          if (msg['senderId']?.toString() == _myUserId) {
             msg['seen'] = true;
           }
         }
@@ -162,9 +174,20 @@ class _ChatScreenState extends State<ChatScreen> {
     _socket!.connect();
   }
 
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     final text = _controller.text.trim();
-    if (text.isEmpty || _conversationId == null || _socket == null) return;
+    if (text.isEmpty || _isSending) return;
+
+    if (_conversationId == null) {
+      setState(() => _isSending = true);
+      await _initChat();
+      if (mounted) setState(() => _isSending = false);
+      if (_conversationId == null) return;
+    }
+
+    if (_socket == null) {
+      _connectSocket();
+    }
 
     _socket!.emit('send_message', {
       'conversationId': _conversationId,
@@ -206,7 +229,7 @@ class _ChatScreenState extends State<ChatScreen> {
   void _openUserChatOptions() {
     showModalBottomSheet(
       context: context,
-      backgroundColor: const Color(0xFF18141F),
+      backgroundColor: Colors.white,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
@@ -234,11 +257,11 @@ class _ChatScreenState extends State<ChatScreen> {
     final palette = ChatThemePalette.fromTheme(_selectedTheme);
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0E0B14),
+      backgroundColor: const Color(0xFFF7F5FB),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF18141F),
-        foregroundColor: Colors.white,
-        elevation: 0,
+        backgroundColor: Colors.white,
+        foregroundColor: AppTheme.textDark,
+        elevation: 0.5,
         title: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _openUserChatOptions,
@@ -274,6 +297,7 @@ class _ChatScreenState extends State<ChatScreen> {
                             style: const TextStyle(
                               fontSize: 15.5,
                               fontWeight: FontWeight.w700,
+                              color: AppTheme.textDark,
                             ),
                           ),
                         ),
@@ -281,13 +305,17 @@ class _ChatScreenState extends State<ChatScreen> {
                         const Icon(
                           Icons.expand_more_rounded,
                           size: 16,
-                          color: Color(0xFFA1A1AA),
+                          color: Color(0xFF6E6E73),
                         ),
                       ],
                     ),
                     Text(
                       '@${widget.targetUsername}',
-                      style: TextStyle(fontSize: 11.5, color: palette.accent),
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.primaryPurple,
+                      ),
                     ),
                   ],
                 ),
@@ -302,14 +330,14 @@ class _ChatScreenState extends State<ChatScreen> {
             child: _isLoading
                 ? Center(
               child: CircularProgressIndicator(
-                color: palette.myBubble,
+                color: AppTheme.primaryPurple,
               ),
             )
                 : _messages.isEmpty
                 ? const Center(
               child: Text(
                 'Say hi to start the conversation.',
-                style: TextStyle(color: Color(0xFFA1A1AA)),
+                style: TextStyle(color: Color(0xFF6E6E73)),
               ),
             )
                 : ListView.builder(
@@ -317,16 +345,12 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: const EdgeInsets.all(16),
               itemCount: _messages.length,
               itemBuilder: (context, index) {
-                final msg = _messages[index] is Map
-                    ? _messages[index] as Map
-                    : const {};
+                final msg = _messages[index];
                 final isMe =
                     msg['senderId']?.toString() == _myUserId;
                 final dt = _parseTimestamp(msg['createdAt']);
                 final prevDt = index > 0
-                    ? _parseTimestamp(
-                  (_messages[index - 1] as Map)['createdAt'],
-                )
+                    ? _parseTimestamp(_messages[index - 1]['createdAt'])
                     : null;
 
                 final show48hBanner = dt != null &&
@@ -353,18 +377,17 @@ class _ChatScreenState extends State<ChatScreen> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF1F1929),
+                            color: Colors.white,
                             borderRadius: BorderRadius.circular(14),
                             border: Border.all(
-                              color: Colors.white
-                                  .withValues(alpha: 0.1),
+                              color: AppTheme.primaryPurple
+                                  .withValues(alpha: 0.16),
                             ),
                           ),
                           child: Text(
                             _formatFullTimeline(dt),
-                            style: TextStyle(
-                              color:
-                              Colors.white.withValues(alpha: 0.7),
+                            style: const TextStyle(
+                              color: Color(0xFF6E6E73),
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                             ),
@@ -400,20 +423,21 @@ class _ChatScreenState extends State<ChatScreen> {
                           decoration: BoxDecoration(
                             color: isMe
                                 ? palette.myBubble
-                                : palette.otherBubble,
+                                : Colors.white,
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
                               color: isMe
-                                  ? Colors.white
-                                  .withValues(alpha: 0.14)
-                                  : Colors.white
-                                  .withValues(alpha: 0.08),
+                                  ? Colors.transparent
+                                  : AppTheme.primaryPurple
+                                  .withValues(alpha: 0.14),
                             ),
                           ),
                           child: Text(
                             msg['text']?.toString() ?? '',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: isMe
+                                  ? Colors.white
+                                  : AppTheme.textDark,
                               fontSize: 14,
                             ),
                           ),
@@ -425,8 +449,8 @@ class _ChatScreenState extends State<ChatScreen> {
                         padding: const EdgeInsets.only(bottom: 4),
                         child: Text(
                           _formatFullTimeline(dt),
-                          style: TextStyle(
-                            color: palette.accent,
+                          style: const TextStyle(
+                            color: AppTheme.primaryPurple,
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
                           ),
@@ -442,7 +466,7 @@ class _ChatScreenState extends State<ChatScreen> {
                           isSeen ? 'Seen' : 'Sent',
                           style: TextStyle(
                             color: isSeen
-                                ? palette.accent
+                                ? AppTheme.primaryPurple
                                 : const Color(0xFF8E8E93),
                             fontSize: 10.5,
                             fontWeight: FontWeight.w600,
@@ -465,21 +489,38 @@ class _ChatScreenState extends State<ChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _controller,
-                      style: const TextStyle(color: Colors.white),
+                      style: const TextStyle(color: AppTheme.textDark),
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _sendMessage(),
                       decoration: InputDecoration(
                         hintText: 'Message @${widget.targetUsername}...',
-                        hintStyle: const TextStyle(color: Color(0xFF8E8E93)),
+                        hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
                         filled: true,
-                        fillColor: const Color(0xFF1F1929),
+                        fillColor: Colors.white,
                         contentPadding: const EdgeInsets.symmetric(
                           horizontal: 16,
                           vertical: 12,
                         ),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
+                          borderSide: BorderSide(
+                            color: AppTheme.primaryPurple
+                                .withValues(alpha: 0.16),
+                          ),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide(
+                            color: AppTheme.primaryPurple
+                                .withValues(alpha: 0.16),
+                          ),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: const BorderSide(
+                            color: AppTheme.primaryPurple,
+                            width: 1.4,
+                          ),
                         ),
                       ),
                     ),
@@ -493,7 +534,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         color: Colors.white,
                         size: 18,
                       ),
-                      onPressed: _sendMessage,
+                      onPressed: _isSending ? null : _sendMessage,
                     ),
                   ),
                 ],

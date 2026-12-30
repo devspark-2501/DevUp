@@ -42,8 +42,8 @@ class _ChatScreenState extends State<ChatScreen> {
   io.Socket? _socket;
   String? _conversationId;
   String? _myUserId;
-  final _messages = [];
-  final _revealedTimelines = {};
+  final _messages = List.from([]).cast();
+  final _revealedTimelines = Set.from([]).cast<int>();
   bool _isLoading = true;
   bool _isSending = false;
   late bool _isSavedContact;
@@ -112,7 +112,13 @@ class _ChatScreenState extends State<ChatScreen> {
         _scrollToBottom();
       }
     } on TimeoutException {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     } catch (_) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -163,7 +169,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (readerId == null || readerId == _myUserId) return;
       setState(() {
         for (final msg in _messages) {
-          if (msg is Map && msg['senderId']?.toString() == _myUserId) {
+          if (msg['senderId']?.toString() == _myUserId) {
             msg['seen'] = true;
           }
         }
@@ -344,15 +350,12 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: const EdgeInsets.all(16),
               itemCount: _messages.length,
               itemBuilder: (context, index) {
-                final rawItem = _messages[index];
-                final msg = rawItem is Map ? rawItem : const {};
+                final msg = _messages[index];
                 final isMe =
                     msg['senderId']?.toString() == _myUserId;
                 final dt = _parseTimestamp(msg['createdAt']);
-                final prevRaw = index > 0 ? _messages[index - 1] : null;
-                final prevMap = prevRaw is Map ? prevRaw : null;
-                final prevDt = prevMap != null
-                    ? _parseTimestamp(prevMap['createdAt'])
+                final prevDt = index > 0
+                    ? _parseTimestamp(_messages[index - 1]['createdAt'])
                     : null;
 
                 final show48hBanner = dt != null &&

@@ -311,7 +311,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ),
                     Text(
                       '@${widget.targetUsername}',
-                      style: TextStyle(
+                      style: const TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w600,
                         color: AppTheme.primaryPurple,
@@ -328,7 +328,7 @@ class _ChatScreenState extends State<ChatScreen> {
         children: [
           Expanded(
             child: _isLoading
-                ? Center(
+                ? const Center(
               child: CircularProgressIndicator(
                 color: AppTheme.primaryPurple,
               ),

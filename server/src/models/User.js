@@ -54,6 +54,14 @@ const userSchema = new mongoose.Schema(
         textColor: Number,
         imageBase64: { type: String, default: null },
         createdAt: { type: Date, default: Date.now },
+        viewers: [
+          {
+            userId: String,
+            name: String,
+            username: String,
+            viewedAt: { type: Date, default: Date.now },
+          },
+        ],
       },
     ],
   },

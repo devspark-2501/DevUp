@@ -42,8 +42,8 @@ class _ChatScreenState extends State<ChatScreen> {
   io.Socket? _socket;
   String? _conversationId;
   String? _myUserId;
-  final List> _messages = [];
-  final Set<int> _revealedTimelines = {};
+  final _messages = >[];
+  final _revealedTimelines = <int>{};
   bool _isLoading = true;
   bool _isSending = false;
   late bool _isSavedContact;
@@ -96,24 +96,24 @@ class _ChatScreenState extends State<ChatScreen> {
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(response.body);
         _conversationId = data['conversationId']?.toString();
-        final rawMessages = data['messages'] as List<dynamic>? ?? [];
+        final rawMessages =
+        data is Map && data['messages'] is Iterable ? data['messages'] : const [];
         setState(() {
-          _messages
-            ..clear()
-            ..addAll(
-              rawMessages
-                  .whereType()
-                  .map((m) => Map<String, dynamic>.from(m)),
-            );
+          _messages.clear();
+          for (final item in rawMessages) {
+            if (item is Map) {
+              _messages.add(Map<String, dynamic>.from(item));
+            }
+          }
         });
         _connectSocket();
         _emitMarkSeen();
         _scrollToBottom();
       }
     } on TimeoutException {
-      // Stop spinning on timeout so the user can still see the screen.
+      // Stop spinning on timeout.
     } catch (_) {
-      // Keep list empty on network/parse error.
+      // Keep list empty on error.
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

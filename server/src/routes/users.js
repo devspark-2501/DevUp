@@ -87,16 +87,141 @@ router.post('/me/snaps', requireAuth, async (req, res) => {
       textColor: Number(req.body.textColor || 0xFFFFFFFF),
       imageBase64: req.body.imageBase64 ? String(req.body.imageBase64) : null,
       createdAt: req.body.createdAt ? new Date(req.body.createdAt) : new Date(),
+      viewers: [],
     };
 
     me.snaps = me.snaps || [];
     me.snaps.push(snapItem);
     await me.save();
 
-    res.status(201).json({ snap: snapItem });
+    res.status(201).json({ snap: { ...snapItem, authorId: String(me._id) } });
   } catch (err) {
     console.error('Save snap error:', err.message);
     res.status(500).json({ error: 'Failed to save snap' });
+  }
+});
+
+// GET /api/users/snaps/feed -> your snaps + following + suggested developers
+router.get('/snaps/feed', requireAuth, async (req, res) => {
+  try {
+    const me = await User.findById(req.userId)
+      .select('name username following snaps')
+      .lean();
+    if (!me) return res.status(404).json({ error: 'User not found' });
+
+    const followingIds = Array.isArray(me.following)
+      ? me.following.map((id) => String(id))
+      : [];
+
+    const usersWithSnaps = await User.find({
+      'snaps.0': { $exists: true },
+    })
+      .select('name username snaps')
+      .lean();
+
+    const feed = [];
+
+    for (const u of usersWithSnaps) {
+      const uid = String(u._id);
+      const isSelf = uid === String(req.userId);
+      const isFollowing = followingIds.includes(uid);
+      const source = isSelf
+        ? 'self'
+        : isFollowing
+          ? 'following'
+          : 'suggested';
+
+      const snaps = Array.isArray(u.snaps) ? u.snaps : [];
+      for (const s of snaps) {
+        const viewers = Array.isArray(s.viewers) ? s.viewers : [];
+        feed.push({
+          ...s,
+          authorId: uid,
+          authorName: s.authorName || u.name || 'Developer',
+          authorHandle: s.authorHandle || u.username || '',
+          source,
+          viewCount: viewers.length,
+          viewers: isSelf ? viewers : [],
+        });
+      }
+    }
+
+    const rank = { self: 0, following: 1, suggested: 2 };
+    feed.sort((a, b) => {
+      const rDiff = (rank[a.source] ?? 3) - (rank[b.source] ?? 3);
+      if (rDiff !== 0) return rDiff;
+      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0);
+    });
+
+    res.json({ snaps: feed });
+  } catch (err) {
+    console.error('Snaps feed error:', err.message);
+    res.status(500).json({ error: 'Failed to load snaps feed' });
+  }
+});
+
+// POST /api/users/snaps/:ownerId/:snapId/view -> record a viewer
+router.post('/snaps/:ownerId/:snapId/view', requireAuth, async (req, res) => {
+  try {
+    const { ownerId, snapId } = req.params;
+    const viewerId = String(req.userId);
+
+    if (!mongoose.Types.ObjectId.isValid(ownerId)) {
+      return res.status(400).json({ error: 'Invalid owner ID' });
+    }
+    if (String(ownerId) === viewerId) {
+      return res.json({ recorded: false });
+    }
+
+    const [owner, viewer] = await Promise.all([
+      User.findById(ownerId),
+      User.findById(viewerId).select('name username').lean(),
+    ]);
+
+    if (!owner || !viewer) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    const snap = (owner.snaps || []).find((s) => String(s.id) === String(snapId));
+    if (!snap) {
+      return res.status(404).json({ error: 'Snap not found' });
+    }
+
+    snap.viewers = snap.viewers || [];
+    const alreadyViewed = snap.viewers.some((v) => String(v.userId) === viewerId);
+    if (!alreadyViewed) {
+      snap.viewers.push({
+        userId: viewerId,
+        name: viewer.name || 'Developer',
+        username: viewer.username || '',
+        viewedAt: new Date(),
+      });
+      await owner.save();
+    }
+
+    res.json({ recorded: true, viewCount: snap.viewers.length });
+  } catch (err) {
+    console.error('Record snap view error:', err.message);
+    res.status(500).json({ error: 'Failed to record view' });
+  }
+});
+
+// GET /api/users/me/snaps/:snapId/viewers -> list accounts that watched your snap
+router.get('/me/snaps/:snapId/viewers', requireAuth, async (req, res) => {
+  try {
+    const me = await User.findById(req.userId).select('snaps').lean();
+    const snap = (me?.snaps || []).find(
+      (s) => String(s.id) === String(req.params.snapId)
+    );
+    if (!snap) return res.status(404).json({ error: 'Snap not found' });
+
+    const viewers = Array.isArray(snap.viewers)
+      ? [...snap.viewers].reverse()
+      : [];
+    res.json({ viewCount: viewers.length, viewers });
+  } catch (err) {
+    console.error('Get snap viewers error:', err.message);
+    res.status(500).json({ error: 'Failed to load viewers' });
   }
 });
 

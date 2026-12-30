@@ -73,7 +73,8 @@ class _ChatScreenState extends State<ChatScreen> {
       final normalized = base64Url.normalize(parts[1]);
       final payload = jsonDecode(utf8.decode(base64Url.decode(normalized)));
       return payload['userId']?.toString();
-    } catch (_) {
+    } catch (e) {
+      debugPrint('JWT decode failed: $e');
       return null;
     }
   }
@@ -95,30 +96,27 @@ class _ChatScreenState extends State<ChatScreen> {
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(response.body);
-        _conversationId = data['conversationId']?.toString();
-        final rawMessages = data is Map && data['messages'] is Iterable
-            ? data['messages']
-            : const [];
-        setState(() {
-          _messages.clear();
-          for (final item in rawMessages) {
-            if (item is Map) {
-              _messages.add(Map.from(item));
+        if (data is Map) {
+          _conversationId = data['conversationId']?.toString();
+          final rawMessages =
+          data['messages'] is Iterable ? data['messages'] : const [];
+          setState(() {
+            _messages.clear();
+            for (final item in rawMessages) {
+              if (item is Map) {
+                _messages.add(Map.from(item));
+              }
             }
-          }
-        });
+          });
+        }
         _connectSocket();
         _emitMarkSeen();
         _scrollToBottom();
       }
     } on TimeoutException {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-    } catch (_) {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
+      debugPrint('Chat init timed out');
+    } catch (e) {
+      debugPrint('Chat init error: $e');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -127,15 +125,17 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _emitMarkSeen() {
-    if (_socket != null && _conversationId != null) {
-      _socket!.emit('mark_seen', {'conversationId': _conversationId});
+    final sock = _socket;
+    final convId = _conversationId;
+    if (sock != null && convId != null && convId.isNotEmpty) {
+      sock.emit('mark_seen', {'conversationId': convId});
     }
   }
 
   void _connectSocket() {
     final socketUrl = ApiConstants.baseUrl.replaceAll('/api', '');
     _socket?.dispose();
-    _socket = io.io(
+    final sock = io.io(
       socketUrl,
       io.OptionBuilder()
           .setTransports(['websocket'])
@@ -144,26 +144,40 @@ class _ChatScreenState extends State<ChatScreen> {
           .build(),
     );
 
-    _socket!.onConnect((_) {
-      if (_conversationId != null) {
-        _socket!.emit('join_conversation', _conversationId);
-        _socket!.emit('mark_seen', {'conversationId': _conversationId});
+    sock.onConnect((_) {
+      final convId = _conversationId;
+      if (convId != null && convId.isNotEmpty) {
+        sock.emit('join_conversation', convId);
+        sock.emit('mark_seen', {'conversationId': convId});
       }
     });
 
-    _socket!.on('new_message', (data) {
+    sock.on('new_message', (data) {
       if (!mounted || data is! Map) return;
       final map = Map.from(data);
+      final incomingText = map['text']?.toString() ?? '';
+      final incomingSender = map['senderId']?.toString() ?? '';
       setState(() {
-        _messages.add(map);
+        final pendingIdx = _messages.indexWhere(
+              (m) =>
+          m['_optimistic'] == true &&
+              m['text']?.toString() == incomingText &&
+              (incomingSender.isEmpty ||
+                  m['senderId']?.toString() == incomingSender),
+        );
+        if (pendingIdx != -1) {
+          _messages[pendingIdx] = map;
+        } else {
+          _messages.add(map);
+        }
       });
-      if (map['senderId']?.toString() != _myUserId) {
+      if (incomingSender.isNotEmpty && incomingSender != _myUserId) {
         _emitMarkSeen();
       }
       _scrollToBottom();
     });
 
-    _socket!.on('messages_seen', (data) {
+    sock.on('messages_seen', (data) {
       if (!mounted || data is! Map) return;
       final readerId = data['readerId']?.toString();
       if (readerId == null || readerId == _myUserId) return;
@@ -176,29 +190,66 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     });
 
-    _socket!.connect();
+    _socket = sock;
+    sock.connect();
   }
 
   Future<void> _sendMessage() async {
     final text = _controller.text.trim();
     if (text.isEmpty || _isSending) return;
 
-    if (_conversationId == null) {
-      setState(() => _isSending = true);
-      await _initChat();
-      if (mounted) setState(() => _isSending = false);
-      if (_conversationId == null) return;
-    }
-
-    if (_socket == null) {
-      _connectSocket();
-    }
-
-    _socket!.emit('send_message', {
-      'conversationId': _conversationId,
-      'text': text,
-    });
+    setState(() => _isSending = true);
     _controller.clear();
+
+    final optimisticMsg = {
+      '_optimistic': true,
+      'senderId': _myUserId ?? 'me',
+      'text': text,
+      'createdAt': DateTime.now().toUtc().toIso8601String(),
+      'seen': false,
+    };
+
+    setState(() {
+      _messages.add(optimisticMsg);
+    });
+    _scrollToBottom();
+
+    try {
+      if (_conversationId == null || _conversationId!.isEmpty) {
+        await _initChat();
+      }
+
+      final convId = _conversationId;
+      final sock = _socket;
+
+      if (convId != null && convId.isNotEmpty && sock != null) {
+        if (!sock.connected) {
+          sock.connect();
+          sock.emit('join_conversation', convId);
+        }
+        sock.emit('send_message', {
+          'conversationId': convId,
+          'text': text,
+        });
+      } else if (convId != null && convId.isNotEmpty) {
+        await http
+            .post(
+          Uri.parse('${ApiConstants.baseUrl}/chats/$convId/messages'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ${widget.token}',
+          },
+          body: jsonEncode({'text': text}),
+        )
+            .timeout(const Duration(seconds: 8));
+      }
+    } catch (e) {
+      debugPrint('Send message error: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isSending = false);
+      }
+    }
   }
 
   void _scrollToBottom() {
@@ -351,8 +402,9 @@ class _ChatScreenState extends State<ChatScreen> {
               itemCount: _messages.length,
               itemBuilder: (context, index) {
                 final msg = _messages[index];
+                final sender = msg['senderId']?.toString();
                 final isMe =
-                    msg['senderId']?.toString() == _myUserId;
+                    sender == _myUserId || sender == 'me';
                 final dt = _parseTimestamp(msg['createdAt']);
                 final prevDt = index > 0
                     ? _parseTimestamp(_messages[index - 1]['createdAt'])
@@ -539,7 +591,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         color: Colors.white,
                         size: 18,
                       ),
-                      onPressed: _isSending ? null : _sendMessage,
+                      onPressed: _sendMessage,
                     ),
                   ),
                 ],

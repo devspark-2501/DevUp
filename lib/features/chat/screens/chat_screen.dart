@@ -42,8 +42,8 @@ class _ChatScreenState extends State<ChatScreen> {
   io.Socket? _socket;
   String? _conversationId;
   String? _myUserId;
-  final _messages = >[];
-  final _revealedTimelines = <int>{};
+  final _messages = [];
+  final _revealedTimelines = {};
   bool _isLoading = true;
   bool _isSending = false;
   late bool _isSavedContact;
@@ -96,13 +96,14 @@ class _ChatScreenState extends State<ChatScreen> {
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final data = jsonDecode(response.body);
         _conversationId = data['conversationId']?.toString();
-        final rawMessages =
-        data is Map && data['messages'] is Iterable ? data['messages'] : const [];
+        final rawMessages = data is Map && data['messages'] is Iterable
+            ? data['messages']
+            : const [];
         setState(() {
           _messages.clear();
           for (final item in rawMessages) {
             if (item is Map) {
-              _messages.add(Map<String, dynamic>.from(item));
+              _messages.add(Map.from(item));
             }
           }
         });
@@ -111,9 +112,7 @@ class _ChatScreenState extends State<ChatScreen> {
         _scrollToBottom();
       }
     } on TimeoutException {
-      // Stop spinning on timeout.
     } catch (_) {
-      // Keep list empty on error.
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -148,7 +147,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
     _socket!.on('new_message', (data) {
       if (!mounted || data is! Map) return;
-      final map = Map<String, dynamic>.from(data);
+      final map = Map.from(data);
       setState(() {
         _messages.add(map);
       });
@@ -164,7 +163,7 @@ class _ChatScreenState extends State<ChatScreen> {
       if (readerId == null || readerId == _myUserId) return;
       setState(() {
         for (final msg in _messages) {
-          if (msg['senderId']?.toString() == _myUserId) {
+          if (msg is Map && msg['senderId']?.toString() == _myUserId) {
             msg['seen'] = true;
           }
         }
@@ -345,12 +344,15 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: const EdgeInsets.all(16),
               itemCount: _messages.length,
               itemBuilder: (context, index) {
-                final msg = _messages[index];
+                final rawItem = _messages[index];
+                final msg = rawItem is Map ? rawItem : const {};
                 final isMe =
                     msg['senderId']?.toString() == _myUserId;
                 final dt = _parseTimestamp(msg['createdAt']);
-                final prevDt = index > 0
-                    ? _parseTimestamp(_messages[index - 1]['createdAt'])
+                final prevRaw = index > 0 ? _messages[index - 1] : null;
+                final prevMap = prevRaw is Map ? prevRaw : null;
+                final prevDt = prevMap != null
+                    ? _parseTimestamp(prevMap['createdAt'])
                     : null;
 
                 final show48hBanner = dt != null &&

@@ -24,7 +24,7 @@ class SnapViewerScreen extends StatefulWidget {
 }
 
 class _SnapViewerScreenState extends State<SnapViewerScreen> {
-  var _viewers = >[];
+  var _viewers = [];
   bool _loadingViewers = false;
 
   @override
@@ -72,20 +72,19 @@ class _SnapViewerScreenState extends State<SnapViewerScreen> {
         final raw = decoded is Map && decoded['viewers'] is Iterable
             ? decoded['viewers']
             : const [];
-        final parsed = >[];
-    for (final v in raw) {
-    if (v is Map) {
-    parsed.add(Map<String, dynamic>.from(v));
-    }
-    }
-    setState(() {
-    _viewers = parsed;
-    });
-    }
+        final parsed = [];
+        for (final v in raw) {
+          if (v is Map) {
+            parsed.add(Map.from(v));
+          }
+        }
+        setState(() {
+          _viewers = parsed;
+        });
+      }
     } catch (_) {
-    // Ignore viewer load error.
     } finally {
-    if (mounted) setState(() => _loadingViewers = false);
+      if (mounted) setState(() => _loadingViewers = false);
     }
   }
 

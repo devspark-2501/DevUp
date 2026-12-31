@@ -7,6 +7,48 @@ import '../../../core/constants/app_theme.dart';
 import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
 
+class LocalChatStore {
+  static final Map<String, List>> _byToken = {};
+
+  static void recordConversation({
+    required String? token,
+    required String targetUserId,
+    required String targetUserName,
+    required String targetUsername,
+    String? lastMessage,
+    int unreadCount = 0,
+  }) {
+    final key = (token == null || token.isEmpty) ? 'default' : token;
+    final list = _byToken.putIfAbsent(key, () => []);
+    final idx = list.indexWhere(
+          (c) => (c['targetUser']?['_id']?.toString() ?? '') == targetUserId,
+    );
+
+    final entry = <String, dynamic>{
+      'targetUser': {
+        '_id': targetUserId,
+        'name': targetUserName,
+        'username': targetUsername,
+      },
+      'lastMessage': lastMessage ??
+          (idx != -1 ? (list[idx]['lastMessage'] ?? '') : ''),
+      'unreadCount': unreadCount,
+      'updatedAt': DateTime.now().toIso8601String(),
+    };
+
+    if (idx != -1) {
+      list[idx] = entry;
+    } else {
+      list.insert(0, entry);
+    }
+  }
+
+  static List> getConversations(String? token) {
+    final key = (token == null || token.isEmpty) ? 'default' : token;
+    return List>.from(_byToken[key] ?? const []);
+  }
+}
+
 class ChatsHistoryTab extends StatefulWidget {
   final String? token;
   final VoidCallback onGoExplore;
@@ -43,8 +85,22 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
 
   Future<void> _loadChats() async {
     final token = widget.token;
+    final localList = LocalChatStore.getConversations(token);
+
     if (token == null || token.isEmpty) {
-      if (mounted) setState(() => _loading = false);
+      int unreadSum = 0;
+      for (final c in localList) {
+        unreadSum += (c['unreadCount'] as num?)?.toInt() ?? 0;
+      }
+      widget.onUnreadTotalChanged?.call(unreadSum);
+      if (mounted) {
+        setState(() {
+          _chats
+            ..clear()
+            ..addAll(localList);
+          _loading = false;
+        });
+      }
       return;
     }
 
@@ -56,29 +112,66 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
       )
           .timeout(const Duration(seconds: 6));
 
-      if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
+      final mergedByUserId = <String, Map>{};
+      for (final localConv in localList) {
+        final target = localConv['targetUser'] is Map
+            ? localConv['targetUser'] as Map
+            : const {};
+        final id = (target['_id']?.toString() ?? '').trim();
+        if (id.isNotEmpty) {
+          mergedByUserId[id] = Map.from(localConv);
+        }
+      }
+
+      if (res.statusCode >= 200 && res.statusCode < 300) {
         final data = jsonDecode(res.body);
         final rawList = data is Map && data['conversations'] is Iterable
             ? data['conversations']
             : const [];
-        int unreadSum = 0;
-        final parsed = [];
         for (final c in rawList) {
-          if (c is Map) {
-            final copy = Map.from(c);
-            unreadSum += (copy['unreadCount'] as num?)?.toInt() ?? 0;
-            parsed.add(copy);
+          if (c is! Map) continue;
+          final copy = Map.from(c);
+          final target =
+          copy['targetUser'] is Map ? copy['targetUser'] as Map : const {};
+          final id = (target['_id']?.toString() ?? '').trim();
+          if (id.isNotEmpty) {
+            final existing = mergedByUserId[id];
+            final apiLast = (copy['lastMessage']?.toString() ?? '').trim();
+            final localLast =
+            (existing?['lastMessage']?.toString() ?? '').trim();
+            if (apiLast.isEmpty && localLast.isNotEmpty) {
+              copy['lastMessage'] = localLast;
+            }
+            mergedByUserId[id] = copy;
+          } else {
+            mergedByUserId['conv_${mergedByUserId.length}'] = copy;
           }
         }
-        widget.onUnreadTotalChanged?.call(unreadSum);
+      }
+
+      final combined = mergedByUserId.values.toList();
+      int unreadSum = 0;
+      for (final c in combined) {
+        unreadSum += (c['unreadCount'] as num?)?.toInt() ?? 0;
+      }
+      widget.onUnreadTotalChanged?.call(unreadSum);
+
+      if (mounted) {
         setState(() {
           _chats
             ..clear()
-            ..addAll(parsed);
+            ..addAll(combined);
         });
       }
     } catch (e) {
       debugPrint('Load chats error: $e');
+      if (mounted) {
+        setState(() {
+          _chats
+            ..clear()
+            ..addAll(localList);
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -182,6 +275,13 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                       if (widget.token == null || targetId.isEmpty) {
                         return;
                       }
+                      LocalChatStore.recordConversation(
+                        token: widget.token,
+                        targetUserId: targetId,
+                        targetUserName: name,
+                        targetUsername: handle,
+                        unreadCount: 0,
+                      );
                       await Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => ChatScreen(

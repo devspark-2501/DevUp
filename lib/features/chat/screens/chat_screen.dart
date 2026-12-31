@@ -42,8 +42,8 @@ class _ChatScreenState extends State<ChatScreen> {
   io.Socket? _socket;
   String? _conversationId;
   String? _myUserId;
-  final _messages = List.from([]).cast();
-  final _revealedTimelines = Set.from([]).cast<int>();
+  final List _messages = [];
+  final Set<int> _revealedTimelines = {};
   bool _isLoading = true;
   bool _isSending = false;
   late bool _isSavedContact;
@@ -90,7 +90,7 @@ class _ChatScreenState extends State<ChatScreen> {
         },
         body: jsonEncode({'targetUserId': widget.targetUserId}),
       )
-          .timeout(const Duration(seconds: 8));
+          .timeout(const Duration(seconds: 6));
 
       if (!mounted) return;
 
@@ -241,7 +241,7 @@ class _ChatScreenState extends State<ChatScreen> {
           },
           body: jsonEncode({'text': text}),
         )
-            .timeout(const Duration(seconds: 8));
+            .timeout(const Duration(seconds: 6));
       }
     } catch (e) {
       debugPrint('Send message error: $e');
@@ -313,7 +313,7 @@ class _ChatScreenState extends State<ChatScreen> {
     final palette = ChatThemePalette.fromTheme(_selectedTheme);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F5FB),
+      backgroundColor: const Color(0xFFF6F3FC),
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: AppTheme.textDark,

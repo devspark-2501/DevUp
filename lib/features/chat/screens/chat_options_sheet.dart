@@ -19,7 +19,7 @@ class ChatThemePalette {
     required this.accent,
   });
 
-  static const List<ChatThemePalette> presets = [
+  static const presets = [
     ChatThemePalette(
       theme: ChatMetalTheme.purple,
       label: 'Violet Metal',

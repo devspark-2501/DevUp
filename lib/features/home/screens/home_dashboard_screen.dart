@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/constants/api_constants.dart';
@@ -36,6 +35,7 @@ class HomeDashboardScreen extends StatefulWidget {
 class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   late int _currentIndex;
   int _unreadMessagesTotal = 0;
+  int _unreadNotificationsCount = 0;
   final Set<String> _savedContactIds = {};
   final Map<String, ChatMetalTheme> _chatThemes = {};
 
@@ -61,6 +61,12 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
     });
   }
 
+  void _handleNotificationsCountChanged(int count) {
+    if (mounted && _unreadNotificationsCount != count) {
+      setState(() => _unreadNotificationsCount = count);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
@@ -70,6 +76,8 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
         token: widget.token,
         savedContactIds: _savedContactIds,
         chatThemes: _chatThemes,
+        unreadNotificationsCount: _unreadNotificationsCount,
+        onNotificationsCountChanged: _handleNotificationsCountChanged,
         onSavedChanged: _handleSavedChanged,
         onThemeChanged: _handleThemeChanged,
         onOpenChats: () => setState(() => _currentIndex = 1),
@@ -114,7 +122,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
 
     return Scaffold(
       extendBody: true,
-      backgroundColor: const Color(0xFF0E0B14),
+      backgroundColor: const Color(0xFFF6F3FC),
       body: SafeArea(
         bottom: false,
         child: IndexedStack(
@@ -138,6 +146,8 @@ class _DevUpHomeFeedTab extends StatefulWidget {
   final String? token;
   final Set<String> savedContactIds;
   final Map<String, ChatMetalTheme> chatThemes;
+  final int unreadNotificationsCount;
+  final ValueChanged<int> onNotificationsCountChanged;
   final void Function(String userId, bool saved) onSavedChanged;
   final void Function(String userId, ChatMetalTheme theme) onThemeChanged;
   final VoidCallback onOpenChats;
@@ -151,6 +161,8 @@ class _DevUpHomeFeedTab extends StatefulWidget {
     this.token,
     required this.savedContactIds,
     required this.chatThemes,
+    required this.unreadNotificationsCount,
+    required this.onNotificationsCountChanged,
     required this.onSavedChanged,
     required this.onThemeChanged,
     required this.onOpenChats,
@@ -166,6 +178,7 @@ class _DevUpHomeFeedTab extends StatefulWidget {
 class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   final List _chatContacts = [];
   final List _suggestedUsers = [];
+  final List _notifications = [];
   final List<SnapStory> _snaps = [];
   bool _isLoading = true;
 
@@ -198,7 +211,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
     try {
       final usersFuture = http
           .get(Uri.parse('${ApiConstants.baseUrl}/users'))
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 6));
 
       final chatsFuture = (token != null && token.isNotEmpty)
           ? http
@@ -206,7 +219,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
         Uri.parse('${ApiConstants.baseUrl}/chats'),
         headers: {'Authorization': 'Bearer $token'},
       )
-          .timeout(const Duration(seconds: 10))
+          .timeout(const Duration(seconds: 6))
           : Future<http.Response?>.value(null);
 
       final snapsFuture = (token != null && token.isNotEmpty)
@@ -215,32 +228,50 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
         Uri.parse('${ApiConstants.baseUrl}/users/me/snaps'),
         headers: {'Authorization': 'Bearer $token'},
       )
-          .timeout(const Duration(seconds: 10))
+          .timeout(const Duration(seconds: 6))
           : Future<http.Response?>.value(null);
 
-      final results = await Future.wait([usersFuture, chatsFuture, snapsFuture]);
+      final notifsFuture = (token != null && token.isNotEmpty)
+          ? http
+          .get(
+        Uri.parse('${ApiConstants.baseUrl}/notifications'),
+        headers: {'Authorization': 'Bearer $token'},
+      )
+          .timeout(const Duration(seconds: 6))
+          : Future<http.Response?>.value(null);
+
+      final results = await Future.wait([
+        usersFuture,
+        chatsFuture,
+        snapsFuture,
+        notifsFuture,
+      ]);
       final usersRes = results[0];
       final chatsRes = results[1];
       final snapsRes = results[2];
+      final notifsRes = results[3];
 
       if (usersRes != null &&
           usersRes.statusCode >= 200 &&
           usersRes.statusCode < 300 &&
           mounted) {
         final decodedUsers = jsonDecode(usersRes.body);
-        final list = decodedUsers is Map && decodedUsers['users'] is List
-            ? decodedUsers['users'] as List
+        final list = decodedUsers is Map && decodedUsers['users'] is Iterable
+            ? decodedUsers['users']
             : const [];
         final selfHandle =
         (widget.username ?? '').replaceAll('@', '').trim().toLowerCase();
-        final filtered = list.where((u) {
-          if (u is! Map) return false;
+        final filtered = [];
+        for (final u in list) {
+          if (u is! Map) continue;
           final handle = (u['username']?.toString() ?? '')
               .replaceAll('@', '')
               .trim()
               .toLowerCase();
-          return selfHandle.isEmpty || handle != selfHandle;
-        }).toList();
+          if (selfHandle.isEmpty || handle != selfHandle) {
+            filtered.add(Map.from(u));
+          }
+        }
         _suggestedUsers
           ..clear()
           ..addAll(filtered);
@@ -251,12 +282,17 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
           chatsRes.statusCode < 300 &&
           mounted) {
         final decodedChats = jsonDecode(chatsRes.body);
-        final items = decodedChats is Map && decodedChats['conversations'] is List
-            ? decodedChats['conversations'] as List
+        final items =
+        decodedChats is Map && decodedChats['conversations'] is Iterable
+            ? decodedChats['conversations']
             : const [];
+        final parsedChats = [];
+        for (final c in items) {
+          if (c is Map) parsedChats.add(Map.from(c));
+        }
         _chatContacts
           ..clear()
-          ..addAll(items);
+          ..addAll(parsedChats);
       }
 
       if (snapsRes != null &&
@@ -264,26 +300,194 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
           snapsRes.statusCode < 300 &&
           mounted) {
         final decodedSnaps = jsonDecode(snapsRes.body);
-        final rawSnaps = decodedSnaps is Map && decodedSnaps['snaps'] is List
-            ? decodedSnaps['snaps'] as List
+        final rawSnaps =
+        decodedSnaps is Map && decodedSnaps['snaps'] is Iterable
+            ? decodedSnaps['snaps']
             : const [];
-        final parsedSnaps = rawSnaps
-            .whereType()
-            .map((item) => SnapStory.fromJson(Map<String, dynamic>.from(item)))
-            .toList();
+        final parsedSnaps = <SnapStory>[];
+        for (final item in rawSnaps) {
+          if (item is Map) {
+            parsedSnaps.add(SnapStory.fromJson(Map<String, dynamic>.from(item)));
+          }
+        }
         _snaps
           ..clear()
           ..addAll(parsedSnaps);
       }
+
+      if (notifsRes != null &&
+          notifsRes.statusCode >= 200 &&
+          notifsRes.statusCode < 300 &&
+          mounted) {
+        final decodedNotifs = jsonDecode(notifsRes.body);
+        final rawNotifs = decodedNotifs is Map &&
+            decodedNotifs['notifications'] is Iterable
+            ? decodedNotifs['notifications']
+            : const [];
+        int unread = 0;
+        final parsedNotifs = [];
+        for (final n in rawNotifs) {
+          if (n is Map) {
+            final copy = Map.from(n);
+            if (copy['read'] != true) unread += 1;
+            parsedNotifs.add(copy);
+          }
+        }
+        _notifications
+          ..clear()
+          ..addAll(parsedNotifs);
+        widget.onNotificationsCountChanged(unread);
+      }
     } on TimeoutException {
-      // Stop loading cleanly on timeout.
-    } catch (_) {
-      // Keep lists empty on network error without placeholder data.
+      debugPrint('Dashboard load timed out');
+    } catch (e) {
+      debugPrint('Dashboard load error: $e');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  void _showNotificationsPopup() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        const Text(
+                          'Notifications',
+                          style: TextStyle(
+                            color: AppTheme.textDark,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        if (widget.unreadNotificationsCount > 0) ...[
+                          const SizedBox(width: 8),
+                          _RedCountBadge(count: widget.unreadNotificationsCount),
+                        ],
+                      ],
+                    ),
+                    TextButton(
+                      onPressed: () {
+                        Navigator.of(sheetContext).pop();
+                        Navigator.of(context)
+                            .push(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                NotificationsScreen(token: widget.token),
+                          ),
+                        )
+                            .then((_) => _loadRealData());
+                      },
+                      child: const Text(
+                        'Open All',
+                        style: TextStyle(
+                          color: AppTheme.primaryPurple,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_notifications.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Center(
+                      child: Text(
+                        'No new notifications.',
+                        style: TextStyle(color: Color(0xFF6E6E73)),
+                      ),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 260),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _notifications.length,
+                      separatorBuilder: (context, index) =>
+                      const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final item = _notifications[index];
+                        final title =
+                        (item['title']?.toString() ?? 'Notification')
+                            .trim();
+                        final body = (item['message']?.toString() ??
+                            item['body']?.toString() ??
+                            '')
+                            .trim();
+                        final isUnread = item['read'] != true;
+
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: CircleAvatar(
+                            backgroundColor: isUnread
+                                ? AppTheme.primaryPurple
+                                : const Color(0xFFF3F0FA),
+                            child: Icon(
+                              Icons.notifications_rounded,
+                              color: isUnread
+                                  ? Colors.white
+                                  : AppTheme.primaryPurple,
+                              size: 18,
+                            ),
+                          ),
+                          title: Text(
+                            title,
+                            style: TextStyle(
+                              color: AppTheme.textDark,
+                              fontWeight:
+                              isUnread ? FontWeight.w800 : FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: body.isNotEmpty
+                              ? Text(
+                            body,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: Color(0xFF6E6E73),
+                              fontSize: 12,
+                            ),
+                          )
+                              : null,
+                          trailing: isUnread
+                              ? Container(
+                            width: 9,
+                            height: 9,
+                            decoration: const BoxDecoration(
+                              color: Color(0xFFDC2626),
+                              shape: BoxShape.circle,
+                            ),
+                          )
+                              : null,
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -294,7 +498,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
 
     return RefreshIndicator(
       color: AppTheme.primaryPurple,
-      backgroundColor: const Color(0xFF18141F),
+      backgroundColor: Colors.white,
       onRefresh: _loadRealData,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(18, 12, 18, 110),
@@ -319,7 +523,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 child: Text(
                   'DevUp',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: AppTheme.textDark,
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
                     letterSpacing: -0.5,
@@ -331,23 +535,31 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 onPressed: _openCreateSnap,
                 icon: const Icon(
                   Icons.add_circle_outline_rounded,
-                  color: Colors.white,
+                  color: AppTheme.textDark,
                   size: 24,
                 ),
               ),
-              IconButton(
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => NotificationsScreen(token: widget.token),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  IconButton(
+                    tooltip: 'Notifications',
+                    onPressed: _showNotificationsPopup,
+                    icon: const Icon(
+                      Icons.notifications_none_rounded,
+                      color: AppTheme.textDark,
+                      size: 24,
                     ),
-                  );
-                },
-                icon: const Icon(
-                  Icons.notifications_none_rounded,
-                  color: Colors.white,
-                  size: 24,
-                ),
+                  ),
+                  if (widget.unreadNotificationsCount > 0)
+                    Positioned(
+                      right: 6,
+                      top: 6,
+                      child: _RedCountBadge(
+                        count: widget.unreadNotificationsCount,
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(width: 4),
               GestureDetector(
@@ -359,7 +571,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                     shape: BoxShape.circle,
                     color: AppTheme.primaryPurple,
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.25),
+                      color: AppTheme.primaryPurple.withValues(alpha: 0.25),
                       width: 1.5,
                     ),
                   ),
@@ -388,7 +600,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               const Text(
                 'People You Talked To',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppTheme.textDark,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.2,
@@ -399,7 +611,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 child: const Text(
                   'All chats',
                   style: TextStyle(
-                    color: Color(0xFFD8C7FF),
+                    color: AppTheme.primaryPurple,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -419,14 +631,16 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF18141F),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                border: Border.all(
+                  color: AppTheme.primaryPurple.withValues(alpha: 0.14),
+                ),
               ),
-              child: Text(
+              child: const Text(
                 'No chats yet. Message a developer to see them here.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.65),
+                  color: Color(0xFF6E6E73),
                   fontSize: 13,
                 ),
               ),
@@ -438,9 +652,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               itemCount: _chatContacts.length,
               separatorBuilder: (context, index) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final conv = _chatContacts[index] is Map
-                    ? _chatContacts[index] as Map
-                    : const {};
+                final conv = _chatContacts[index];
                 final target = conv['targetUser'] is Map
                     ? conv['targetUser'] as Map
                     : const {};
@@ -453,7 +665,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 final lastMsg = (conv['lastMessage']?.toString() ?? '').trim();
 
                 return Material(
-                  color: const Color(0xFF18141F),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
@@ -482,7 +694,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: AppTheme.primaryPurple.withValues(alpha: 0.14),
                         ),
                       ),
                       child: Row(
@@ -508,7 +720,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: AppTheme.textDark,
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -520,8 +732,8 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                       : (handle.isNotEmpty ? '@$handle' : ''),
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.65),
+                                  style: const TextStyle(
+                                    color: Color(0xFF6E6E73),
                                     fontSize: 12.5,
                                   ),
                                 ),
@@ -546,7 +758,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               const Text(
                 'Suggested Developers',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: AppTheme.textDark,
                   fontSize: 15,
                   fontWeight: FontWeight.w700,
                   letterSpacing: -0.2,
@@ -557,7 +769,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 child: const Text(
                   'Search @user',
                   style: TextStyle(
-                    color: Color(0xFFD8C7FF),
+                    color: AppTheme.primaryPurple,
                     fontSize: 12.5,
                     fontWeight: FontWeight.w700,
                   ),
@@ -570,14 +782,16 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: const Color(0xFF18141F),
+                color: Colors.white,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                border: Border.all(
+                  color: AppTheme.primaryPurple.withValues(alpha: 0.14),
+                ),
               ),
-              child: Text(
+              child: const Text(
                 'No other developers found yet.',
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.65),
+                  color: Color(0xFF6E6E73),
                   fontSize: 13,
                 ),
               ),
@@ -589,9 +803,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               itemCount: _suggestedUsers.length,
               separatorBuilder: (context, index) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final user = _suggestedUsers[index] is Map
-                    ? _suggestedUsers[index] as Map
-                    : const {};
+                final user = _suggestedUsers[index];
                 final userId = (user['_id']?.toString() ?? '').trim();
                 final name =
                 (user['name']?.toString() ?? '').trim().isNotEmpty
@@ -602,7 +814,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 final avatar = (user['avatarUrl']?.toString() ?? '').trim();
 
                 return Material(
-                  color: const Color(0xFF18141F),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
@@ -629,21 +841,21 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: AppTheme.primaryPurple.withValues(alpha: 0.14),
                         ),
                       ),
                       child: Row(
                         children: [
                           CircleAvatar(
                             radius: 21,
-                            backgroundColor: const Color(0xFF282233),
+                            backgroundColor: const Color(0xFFF3F0FA),
                             backgroundImage:
                             avatar.isNotEmpty ? NetworkImage(avatar) : null,
                             child: avatar.isEmpty
                                 ? Text(
                               name[0].toUpperCase(),
                               style: const TextStyle(
-                                color: Colors.white,
+                                color: AppTheme.primaryPurple,
                                 fontWeight: FontWeight.w800,
                               ),
                             )
@@ -659,7 +871,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: AppTheme.textDark,
                                     fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
                                   ),
@@ -669,8 +881,8 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                     '@$handle',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(alpha: 0.62),
+                                    style: const TextStyle(
+                                      color: Color(0xFF6E6E73),
                                       fontSize: 12,
                                     ),
                                   ),
@@ -689,6 +901,33 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
               },
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _RedCountBadge extends StatelessWidget {
+  final int count;
+
+  const _RedCountBadge({required this.count});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: const BoxDecoration(
+        color: Color(0xFFDC2626),
+        shape: BoxShape.circle,
+      ),
+      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+      alignment: Alignment.center,
+      child: Text(
+        count > 99 ? '99+' : '$count',
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 10,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }
@@ -723,7 +962,7 @@ class _HomeSnapsStrip extends StatelessWidget {
                     height: 58,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: const Color(0xFF1F1929),
+                      color: Colors.white,
                       border: Border.all(
                         color: AppTheme.primaryPurple,
                         width: 2,
@@ -731,7 +970,7 @@ class _HomeSnapsStrip extends StatelessWidget {
                     ),
                     child: const Icon(
                       Icons.add_rounded,
-                      color: Colors.white,
+                      color: AppTheme.primaryPurple,
                       size: 26,
                     ),
                   ),
@@ -739,7 +978,7 @@ class _HomeSnapsStrip extends StatelessWidget {
                   const Text(
                     'Your Snap',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: AppTheme.textDark,
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -772,7 +1011,7 @@ class _HomeSnapsStrip extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: const Color(0xFFD8C7FF),
+                      color: AppTheme.primaryPurple,
                       width: 2,
                     ),
                   ),
@@ -799,8 +1038,8 @@ class _HomeSnapsStrip extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
+                    style: const TextStyle(
+                      color: Color(0xFF4B5563),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -847,25 +1086,30 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
     try {
       final res = await http
           .get(Uri.parse('${ApiConstants.baseUrl}/users'))
-          .timeout(const Duration(seconds: 10));
+          .timeout(const Duration(seconds: 6));
       if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
         final decoded = jsonDecode(res.body);
-        final list = decoded is Map && decoded['users'] is List
-            ? decoded['users'] as List
+        final list = decoded is Map && decoded['users'] is Iterable
+            ? decoded['users']
             : const [];
+        final parsed = [];
+        for (final u in list) {
+          if (u is Map) parsed.add(Map.from(u));
+        }
         setState(() {
           _allUsers
             ..clear()
-            ..addAll(list);
+            ..addAll(parsed);
         });
       }
-    } catch (_) {}
+    } catch (e) {
+      debugPrint('Saved contacts load error: $e');
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final savedUsers = _allUsers.where((u) {
-      if (u is! Map) return false;
       final id = (u['_id']?.toString() ?? '').trim();
       return widget.savedContactIds.contains(id);
     }).toList();
@@ -880,27 +1124,27 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
             style: TextStyle(
               fontSize: 26,
               fontWeight: FontWeight.w800,
-              color: Colors.white,
+              color: AppTheme.textDark,
               letterSpacing: -0.5,
             ),
           ),
           const SizedBox(height: 4),
-          Text(
+          const Text(
             'Important chats you saved from inside a conversation.',
             style: TextStyle(
               fontSize: 13,
-              color: Colors.white.withValues(alpha: 0.65),
+              color: Color(0xFF6E6E73),
             ),
           ),
           const SizedBox(height: 16),
           Expanded(
             child: savedUsers.isEmpty
-                ? Center(
+                ? const Center(
               child: Text(
                 'No saved contacts yet. Tap a chat header and enable Save as Important Contact.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.65),
+                  color: Color(0xFF6E6E73),
                   fontSize: 13.5,
                 ),
               ),
@@ -910,9 +1154,7 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
               separatorBuilder: (context, index) =>
               const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final u = savedUsers[index] is Map
-                    ? savedUsers[index] as Map
-                    : const {};
+                final u = savedUsers[index];
                 final id = (u['_id']?.toString() ?? '').trim();
                 final name =
                 (u['name']?.toString() ?? '').trim().isNotEmpty
@@ -921,7 +1163,7 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
                 final handle = (u['username']?.toString() ?? '').trim();
 
                 return Material(
-                  color: const Color(0xFF18141F),
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
@@ -948,7 +1190,8 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
                       decoration: BoxDecoration(
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: AppTheme.primaryPurple
+                              .withValues(alpha: 0.14),
                         ),
                       ),
                       child: Row(
@@ -972,18 +1215,21 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
                               children: [
                                 Text(
                                   name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: AppTheme.textDark,
+                                    fontSize: 14.5,
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 15,
                                   ),
                                 ),
                                 if (handle.isNotEmpty)
                                   Text(
                                     '@$handle',
-                                    style: TextStyle(
-                                      color: Colors.white
-                                          .withValues(alpha: 0.62),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppTheme.primaryPurple,
                                       fontSize: 12,
                                     ),
                                   ),
@@ -991,9 +1237,8 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
                             ),
                           ),
                           const Icon(
-                            Icons.bookmark_rounded,
-                            color: Color(0xFFD8C7FF),
-                            size: 20,
+                            Icons.chevron_right_rounded,
+                            color: Color(0xFF8E8E93),
                           ),
                         ],
                       ),
@@ -1004,207 +1249,6 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class DevUpFloatingNavBar extends StatelessWidget {
-  final int currentIndex;
-  final String userName;
-  final int unreadChatsCount;
-  final ValueChanged<int> onTap;
-
-  const DevUpFloatingNavBar({
-    super.key,
-    required this.currentIndex,
-    required this.userName,
-    this.unreadChatsCount = 0,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final initial = userName.trim().isNotEmpty
-        ? userName.trim()[0].toUpperCase()
-        : 'D';
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xFF1E1A26).withValues(alpha: 0.9),
-                borderRadius: BorderRadius.circular(28),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.14),
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _BarTabItem(
-                    icon: currentIndex == 0
-                        ? Icons.space_dashboard_rounded
-                        : Icons.space_dashboard_outlined,
-                    label: 'Home',
-                    selected: currentIndex == 0,
-                    onTap: () => onTap(0),
-                  ),
-                  _BarTabItem(
-                    icon: currentIndex == 1
-                        ? Icons.forum_rounded
-                        : Icons.forum_outlined,
-                    label: 'Chats',
-                    selected: currentIndex == 1,
-                    badgeCount: unreadChatsCount,
-                    onTap: () => onTap(1),
-                  ),
-                  _BarTabItem(
-                    icon: currentIndex == 2
-                        ? Icons.search_rounded
-                        : Icons.search_outlined,
-                    label: 'Explore',
-                    selected: currentIndex == 2,
-                    onTap: () => onTap(2),
-                  ),
-                  _BarTabItem(
-                    icon: currentIndex == 3
-                        ? Icons.bookmarks_rounded
-                        : Icons.bookmarks_outlined,
-                    label: 'Saved',
-                    selected: currentIndex == 3,
-                    onTap: () => onTap(3),
-                  ),
-                  GestureDetector(
-                    onTap: () => onTap(4),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 220),
-                      padding: const EdgeInsets.all(2.5),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: currentIndex == 4
-                              ? const Color(0xFFD8C7FF)
-                              : Colors.transparent,
-                          width: 2,
-                        ),
-                      ),
-                      child: CircleAvatar(
-                        radius: 15,
-                        backgroundColor: AppTheme.primaryPurple,
-                        child: Text(
-                          initial,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BarTabItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final bool selected;
-  final int badgeCount;
-  final VoidCallback onTap;
-
-  const _BarTabItem({
-    required this.icon,
-    required this.label,
-    required this.selected,
-    this.badgeCount = 0,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      behavior: HitTestBehavior.opaque,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        padding: EdgeInsets.symmetric(
-          horizontal: selected ? 14 : 10,
-          vertical: 8,
-        ),
-        decoration: BoxDecoration(
-          color: selected
-              ? AppTheme.primaryPurple.withValues(alpha: 0.3)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(
-                  icon,
-                  size: 22,
-                  color: selected
-                      ? const Color(0xFFD8C7FF)
-                      : const Color(0xFFA1A1AA),
-                ),
-                if (badgeCount > 0)
-                  Positioned(
-                    right: -6,
-                    top: -5,
-                    child: Container(
-                      padding: const EdgeInsets.all(3),
-                      decoration: const BoxDecoration(
-                        color: Color(0xFFEF4444),
-                        shape: BoxShape.circle,
-                      ),
-                      constraints: const BoxConstraints(
-                        minWidth: 15,
-                        minHeight: 15,
-                      ),
-                      child: Text(
-                        '$badgeCount',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            if (selected) ...[
-              const SizedBox(width: 6),
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
-                ),
-              ),
-            ],
-          ],
-        ),
       ),
     );
   }

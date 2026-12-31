@@ -318,29 +318,32 @@ class _CreateSnapScreenState extends State<CreateSnapScreen> {
                 top: false,
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      _LightPillButton(
-                        label: 'Text',
-                        icon: Icons.format_color_text_rounded,
-                        active: _pickTextColor,
-                        onTap: () => setState(() => _pickTextColor = true),
-                      ),
-                      const SizedBox(width: 8),
-                      _LightPillButton(
-                        label: 'Bg',
-                        icon: Icons.format_color_fill_rounded,
-                        active: !_pickTextColor,
-                        onTap: () => setState(() => _pickTextColor = false),
-                      ),
-                      const SizedBox(width: 8),
-                      _LightPillButton(
-                        label: 'Tone',
-                        icon: Icons.auto_awesome_rounded,
-                        onTap: _cycleActiveColor,
-                      ),
-                    ],
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        _LightPillButton(
+                          label: 'Text',
+                          icon: Icons.format_color_text_rounded,
+                          active: _pickTextColor,
+                          onTap: () => setState(() => _pickTextColor = true),
+                        ),
+                        const SizedBox(width: 8),
+                        _LightPillButton(
+                          label: 'Bg',
+                          icon: Icons.format_color_fill_rounded,
+                          active: !_pickTextColor,
+                          onTap: () => setState(() => _pickTextColor = false),
+                        ),
+                        const SizedBox(width: 8),
+                        _LightPillButton(
+                          label: 'Tone',
+                          icon: Icons.auto_awesome_rounded,
+                          onTap: _cycleActiveColor,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -369,9 +372,9 @@ class _LightCircleButton extends StatelessWidget {
       child: InkWell(
         customBorder: const CircleBorder(),
         onTap: onTap,
-        child: const Padding(
-          padding: EdgeInsets.all(9),
-          child: Icon(Icons.close_rounded, color: AppTheme.textDark, size: 19),
+        child: Padding(
+          padding: const EdgeInsets.all(9),
+          child: Icon(icon, color: AppTheme.textDark, size: 19),
         ),
       ),
     );

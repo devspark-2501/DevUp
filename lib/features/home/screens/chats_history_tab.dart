@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -48,39 +49,45 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
     }
 
     try {
-      final res = await http.get(
+      final res = await http
+          .get(
         Uri.parse('${ApiConstants.baseUrl}/chats'),
         headers: {'Authorization': 'Bearer $token'},
-      );
+      )
+          .timeout(const Duration(seconds: 6));
+
       if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
         final data = jsonDecode(res.body);
-        final rawList = data is Map && data['conversations'] is List
-            ? data['conversations'] as List
+        final rawList = data is Map && data['conversations'] is Iterable
+            ? data['conversations']
             : const [];
         int unreadSum = 0;
+        final parsed = [];
         for (final c in rawList) {
           if (c is Map) {
-            unreadSum += (c['unreadCount'] as num?)?.toInt() ?? 0;
+            final copy = Map.from(c);
+            unreadSum += (copy['unreadCount'] as num?)?.toInt() ?? 0;
+            parsed.add(copy);
           }
         }
         widget.onUnreadTotalChanged?.call(unreadSum);
         setState(() {
           _chats
             ..clear()
-            ..addAll(rawList);
-          _loading = false;
+            ..addAll(parsed);
         });
-      } else if (mounted) {
-        setState(() => _loading = false);
       }
-    } catch (_) {
+    } catch (e) {
+      debugPrint('Load chats error: $e');
+    } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    return Container(
+      color: const Color(0xFFF6F3FC),
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 100),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -93,7 +100,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                 style: TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
-                  color: Colors.white,
+                  color: AppTheme.textDark,
                   letterSpacing: -0.5,
                 ),
               ),
@@ -102,7 +109,10 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                   setState(() => _loading = true);
                   _loadChats();
                 },
-                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+                icon: const Icon(
+                  Icons.refresh_rounded,
+                  color: AppTheme.textDark,
+                ),
               ),
             ],
           ),
@@ -119,10 +129,10 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
+                  const Text(
                     'No saved conversations yet.',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.7),
+                      color: Color(0xFF6E6E73),
                       fontSize: 14,
                     ),
                   ),
@@ -143,8 +153,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
               separatorBuilder: (context, index) =>
               const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final conv =
-                _chats[index] is Map ? _chats[index] as Map : const {};
+                final conv = _chats[index];
                 final target = conv['targetUser'] is Map
                     ? conv['targetUser'] as Map
                     : const {};
@@ -164,8 +173,8 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
 
                 return Material(
                   color: isUnread
-                      ? const Color(0xFF261A38)
-                      : const Color(0xFF18141F),
+                      ? const Color(0xFFEDE9FE)
+                      : Colors.white,
                   borderRadius: BorderRadius.circular(18),
                   child: InkWell(
                     borderRadius: BorderRadius.circular(18),
@@ -197,8 +206,9 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
                           color: isUnread
-                              ? const Color(0xFF9F67FF)
-                              : Colors.white.withValues(alpha: 0.08),
+                              ? AppTheme.primaryPurple
+                              : AppTheme.primaryPurple
+                              .withValues(alpha: 0.14),
                           width: isUnread ? 1.3 : 1,
                         ),
                       ),
@@ -226,7 +236,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
-                                    color: Colors.white,
+                                    color: AppTheme.textDark,
                                     fontSize: 15,
                                     fontWeight: FontWeight.w800,
                                   ),
@@ -242,9 +252,8 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     color: isUnread
-                                        ? const Color(0xFFE9D8FF)
-                                        : Colors.white
-                                        .withValues(alpha: 0.65),
+                                        ? AppTheme.primaryPurple
+                                        : const Color(0xFF6E6E73),
                                     fontSize: 12.5,
                                     fontWeight: isUnread
                                         ? FontWeight.w700

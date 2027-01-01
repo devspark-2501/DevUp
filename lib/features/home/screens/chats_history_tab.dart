@@ -17,6 +17,8 @@ class LocalChatStore {
     required String targetUsername,
     String? lastMessage,
     int unreadCount = 0,
+    bool isGroup = false,
+    List<String> memberIds = const [],
   }) {
     final key = (token == null || token.isEmpty) ? 'default' : token;
     final list = _byToken.putIfAbsent(key, () => []);
@@ -25,6 +27,8 @@ class LocalChatStore {
     );
 
     final entry = <String, dynamic>{
+      'isGroup': isGroup,
+      'memberIds': memberIds,
       'targetUser': {
         '_id': targetUserId,
         'name': targetUserName,
@@ -75,17 +79,51 @@ class ChatsHistoryTab extends StatefulWidget {
 
 class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
   final List _chats = [];
+  final List _allUsers = [];
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
     _loadChats();
+    _loadUsers();
+  }
+
+  Future<void> _loadUsers() async {
+    try {
+      final res = await http
+          .get(Uri.parse('${ApiConstants.baseUrl}/users'))
+          .timeout(const Duration(seconds: 6));
+      if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
+        final decoded = jsonDecode(res.body);
+        final list = decoded is Map && decoded['users'] is Iterable
+            ? decoded['users']
+            : const [];
+        final parsed = [];
+        for (final u in list) {
+          if (u is Map) parsed.add(Map.from(u));
+        }
+        setState(() {
+          _allUsers
+            ..clear()
+            ..addAll(parsed);
+        });
+      }
+    } catch (_) {}
   }
 
   Future<void> _loadChats() async {
     final token = widget.token;
     final localList = LocalChatStore.getConversations(token);
+
+    if (localList.isNotEmpty && mounted) {
+      setState(() {
+        _chats
+          ..clear()
+          ..addAll(localList);
+        _loading = false;
+      });
+    }
 
     if (token == null || token.isEmpty) {
       int unreadSum = 0;
@@ -93,14 +131,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
         unreadSum += (c['unreadCount'] as num?)?.toInt() ?? 0;
       }
       widget.onUnreadTotalChanged?.call(unreadSum);
-      if (mounted) {
-        setState(() {
-          _chats
-            ..clear()
-            ..addAll(localList);
-          _loading = false;
-        });
-      }
+      if (mounted) setState(() => _loading = false);
       return;
     }
 
@@ -177,6 +208,233 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
     }
   }
 
+  List _getSavedCandidates() {
+    final byId = <String, Map>{};
+    for (final u in _allUsers) {
+      final id = (u['_id']?.toString() ?? '').trim();
+      if (id.isNotEmpty && widget.savedContactIds.contains(id)) {
+        byId[id] = u;
+      }
+    }
+    for (final c in _chats) {
+      final target = c['targetUser'] is Map ? c['targetUser'] as Map : const {};
+      final id = (target['_id']?.toString() ?? '').trim();
+      if (id.isNotEmpty &&
+          widget.savedContactIds.contains(id) &&
+          !byId.containsKey(id)) {
+        byId[id] = {
+          '_id': id,
+          'name': target['name'] ?? 'Developer',
+          'username': target['username'] ?? '',
+        };
+      }
+    }
+    return byId.values.toList();
+  }
+
+  void _openCreateGroupSheet() {
+    final candidates = _getSavedCandidates();
+    final selectedIds = <String>{};
+    final nameController = TextEditingController();
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (sheetContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  16,
+                  20,
+                  MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Create group',
+                      style: TextStyle(
+                        color: AppTheme.textDark,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: nameController,
+                      style: const TextStyle(color: AppTheme.textDark),
+                      decoration: InputDecoration(
+                        hintText: 'Group name (optional)',
+                        hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
+                        filled: true,
+                        fillColor: const Color(0xFFF6F3FC),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(14),
+                          borderSide: BorderSide(
+                            color: AppTheme.primaryPurple
+                                .withValues(alpha: 0.2),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Saved contacts',
+                      style: TextStyle(
+                        color: Color(0xFF6E6E73),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    if (candidates.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 16),
+                        child: Text(
+                          'No saved contacts yet. Open a chat header and turn on Save as Important Contact first.',
+                          style: TextStyle(
+                            color: Color(0xFF6E6E73),
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    else
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 240),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: candidates.length,
+                          itemBuilder: (context, idx) {
+                            final person = candidates[idx];
+                            final id = (person['_id']?.toString() ?? '').trim();
+                            final personName =
+                            (person['name']?.toString() ?? '').trim().isNotEmpty
+                                ? person['name'].toString().trim()
+                                : 'Developer';
+                            final handle =
+                            (person['username']?.toString() ?? '').trim();
+                            final checked = selectedIds.contains(id);
+
+                            return CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              activeColor: AppTheme.primaryPurple,
+                              value: checked,
+                              onChanged: (val) {
+                                setModalState(() {
+                                  if (val == true) {
+                                    selectedIds.add(id);
+                                  } else {
+                                    selectedIds.remove(id);
+                                  }
+                                });
+                              },
+                              title: Text(
+                                personName,
+                                style: const TextStyle(
+                                  color: AppTheme.textDark,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              subtitle: handle.isNotEmpty
+                                  ? Text(
+                                '@$handle',
+                                style: const TextStyle(
+                                  color: AppTheme.primaryPurple,
+                                  fontSize: 12,
+                                ),
+                              )
+                                  : null,
+                            );
+                          },
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      height: 46,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppTheme.primaryPurple,
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(22),
+                          ),
+                        ),
+                        onPressed: selectedIds.isEmpty
+                            ? null
+                            : () async {
+                          final chosen = candidates
+                              .where((p) => selectedIds
+                              .contains((p['_id']?.toString() ?? '').trim()))
+                              .toList();
+                          final customTitle = nameController.text.trim();
+                          final groupTitle = customTitle.isNotEmpty
+                              ? customTitle
+                              : chosen
+                              .map((p) =>
+                              (p['name']?.toString() ?? 'Dev')
+                                  .trim())
+                              .join(', ');
+                          final groupId =
+                              'group_${DateTime.now().millisecondsSinceEpoch}';
+                          final groupHandle =
+                              '${chosen.length} saved members';
+
+                          LocalChatStore.recordConversation(
+                            token: widget.token,
+                            targetUserId: groupId,
+                            targetUserName: groupTitle,
+                            targetUsername: groupHandle,
+                            lastMessage: 'Group created',
+                            unreadCount: 0,
+                            isGroup: true,
+                            memberIds: selectedIds.toList(),
+                          );
+
+                          Navigator.of(sheetContext).pop();
+                          _loadChats();
+
+                          if (widget.token != null &&
+                              widget.token!.isNotEmpty) {
+                            await Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => ChatScreen(
+                                  token: widget.token!,
+                                  targetUserId: groupId,
+                                  targetUserName: groupTitle,
+                                  targetUsername: groupHandle,
+                                ),
+                              ),
+                            );
+                            _loadChats();
+                          }
+                        },
+                        child: Text(
+                          selectedIds.isEmpty
+                              ? 'Select saved contacts'
+                              : 'Create group (${selectedIds.length})',
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Container(
@@ -197,15 +455,30 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                   letterSpacing: -0.5,
                 ),
               ),
-              IconButton(
-                onPressed: () {
-                  setState(() => _loading = true);
-                  _loadChats();
-                },
-                icon: const Icon(
-                  Icons.refresh_rounded,
-                  color: AppTheme.textDark,
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Create group',
+                    onPressed: _openCreateGroupSheet,
+                    icon: const Icon(
+                      Icons.add_rounded,
+                      color: AppTheme.textDark,
+                      size: 26,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Refresh',
+                    onPressed: () {
+                      setState(() => _loading = true);
+                      _loadChats();
+                    },
+                    icon: const Icon(
+                      Icons.refresh_rounded,
+                      color: AppTheme.textDark,
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -263,6 +536,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                 final unreadCount =
                     (conv['unreadCount'] as num?)?.toInt() ?? 0;
                 final isUnread = unreadCount > 0;
+                final isGroup = conv['isGroup'] == true;
 
                 return Material(
                   color: isUnread
@@ -281,6 +555,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                         targetUserName: name,
                         targetUsername: handle,
                         unreadCount: 0,
+                        isGroup: isGroup,
                       );
                       await Navigator.of(context).push(
                         MaterialPageRoute(
@@ -317,12 +592,12 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                           CircleAvatar(
                             radius: 22,
                             backgroundColor: AppTheme.primaryPurple,
-                            child: Text(
-                              name[0].toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                              ),
+                            child: Icon(
+                              isGroup
+                                  ? Icons.groups_rounded
+                                  : Icons.person_rounded,
+                              color: Colors.white,
+                              size: 20,
                             ),
                           ),
                           const SizedBox(width: 12),

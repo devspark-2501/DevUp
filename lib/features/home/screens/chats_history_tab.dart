@@ -6,52 +6,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
 import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
-
-class LocalChatStore {
-  static final Map<String, List> _byToken = {};
-
-  static void recordConversation({
-    required String? token,
-    required String targetUserId,
-    required String targetUserName,
-    required String targetUsername,
-    String? lastMessage,
-    int unreadCount = 0,
-    bool isGroup = false,
-    List<String> memberIds = const [],
-  }) {
-    final key = (token == null || token.isEmpty) ? 'default' : token;
-    final list = _byToken.putIfAbsent(key, () => []);
-    final idx = list.indexWhere(
-          (c) => (c['targetUser']?['_id']?.toString() ?? '') == targetUserId,
-    );
-
-    final entry = <String, dynamic>{
-      'isGroup': isGroup,
-      'memberIds': memberIds,
-      'targetUser': {
-        '_id': targetUserId,
-        'name': targetUserName,
-        'username': targetUsername,
-      },
-      'lastMessage': lastMessage ??
-          (idx != -1 ? (list[idx]['lastMessage'] ?? '') : ''),
-      'unreadCount': unreadCount,
-      'updatedAt': DateTime.now().toIso8601String(),
-    };
-
-    if (idx != -1) {
-      list[idx] = entry;
-    } else {
-      list.insert(0, entry);
-    }
-  }
-
-  static List getConversations(String? token) {
-    final key = (token == null || token.isEmpty) ? 'default' : token;
-    return List.from(_byToken[key] ?? const []);
-  }
-}
+import '../../chat/widgets/local_chat_store.dart';
 
 class ChatsHistoryTab extends StatefulWidget {
   final String? token;
@@ -85,8 +40,26 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
   @override
   void initState() {
     super.initState();
+    LocalChatStore.instance.addListener(_onStoreChanged);
     _loadChats();
     _loadUsers();
+  }
+
+  @override
+  void dispose() {
+    LocalChatStore.instance.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted) return;
+    final list = LocalChatStore.instance.getConversations(widget.token);
+    setState(() {
+      _chats
+        ..clear()
+        ..addAll(list);
+      _loading = false;
+    });
   }
 
   Future<void> _loadUsers() async {
@@ -113,8 +86,9 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
   }
 
   Future<void> _loadChats() async {
+    await LocalChatStore.instance.ensureLoaded();
     final token = widget.token;
-    final localList = LocalChatStore.getConversations(token);
+    final localList = LocalChatStore.instance.getConversations(token);
 
     if (localList.isNotEmpty && mounted) {
       setState(() {
@@ -372,8 +346,8 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                             ? null
                             : () async {
                           final chosen = candidates
-                              .where((p) => selectedIds
-                              .contains((p['_id']?.toString() ?? '').trim()))
+                              .where((p) => selectedIds.contains(
+                              (p['_id']?.toString() ?? '').trim()))
                               .toList();
                           final customTitle = nameController.text.trim();
                           final groupTitle = customTitle.isNotEmpty
@@ -388,7 +362,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                           final groupHandle =
                               '${chosen.length} saved members';
 
-                          LocalChatStore.recordConversation(
+                          LocalChatStore.instance.recordConversation(
                             token: widget.token,
                             targetUserId: groupId,
                             targetUserName: groupTitle,
@@ -549,7 +523,7 @@ class _ChatsHistoryTabState extends State<ChatsHistoryTab> {
                       if (widget.token == null || targetId.isEmpty) {
                         return;
                       }
-                      LocalChatStore.recordConversation(
+                      LocalChatStore.instance.recordConversation(
                         token: widget.token,
                         targetUserId: targetId,
                         targetUserName: name,

@@ -1052,10 +1052,7 @@ class _HomeSnapsStrip extends StatelessWidget {
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => SnapViewerScreen(
-                    snaps: snaps,
-                    initialIndex: index - 1,
-                  ),
+                  builder: (_) => SnapViewerScreen(snap: snap),
                 ),
               );
             },
@@ -1073,11 +1070,7 @@ class _HomeSnapsStrip extends StatelessWidget {
                   ),
                   child: CircleAvatar(
                     backgroundColor: const Color(0xFFEDE9FE),
-                    backgroundImage: snap.mediaUrl.isNotEmpty
-                        ? NetworkImage(snap.mediaUrl)
-                        : null,
-                    child: snap.mediaUrl.isEmpty
-                        ? Text(
+                    child: Text(
                       snap.authorName.isNotEmpty
                           ? snap.authorName[0].toUpperCase()
                           : 'S',
@@ -1085,8 +1078,7 @@ class _HomeSnapsStrip extends StatelessWidget {
                         color: AppTheme.primaryPurple,
                         fontWeight: FontWeight.w800,
                       ),
-                    )
-                        : null,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 6),

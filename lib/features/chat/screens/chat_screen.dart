@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
+import '../../home/screens/chats_history_tab.dart';
 import 'chat_options_sheet.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -171,7 +172,17 @@ class _ChatScreenState extends State<ChatScreen> {
           _messages.add(map);
         }
       });
-      if (incomingSender.isNotEmpty && incomingSender != _myUserId) {
+      final isFromOther =
+          incomingSender.isNotEmpty && incomingSender != _myUserId;
+      LocalChatStore.recordConversation(
+        token: widget.token,
+        targetUserId: widget.targetUserId,
+        targetUserName: widget.targetUserName,
+        targetUsername: widget.targetUsername,
+        lastMessage: incomingText,
+        unreadCount: isFromOther ? 1 : 0,
+      );
+      if (isFromOther) {
         _emitMarkSeen();
       }
       _scrollToBottom();
@@ -212,6 +223,14 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {
       _messages.add(optimisticMsg);
     });
+    LocalChatStore.recordConversation(
+      token: widget.token,
+      targetUserId: widget.targetUserId,
+      targetUserName: widget.targetUserName,
+      targetUsername: widget.targetUsername,
+      lastMessage: text,
+      unreadCount: 0,
+    );
     _scrollToBottom();
 
     try {

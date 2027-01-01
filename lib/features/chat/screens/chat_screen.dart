@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
-import '../../home/screens/chats_history_tab.dart';
+import '../widgets/local_chat_store.dart';
 import 'chat_options_sheet.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -81,6 +81,19 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _initChat() async {
+    await LocalChatStore.instance.ensureLoaded();
+    final cached = LocalChatStore.instance
+        .getMessages(widget.token, widget.targetUserId);
+    if (cached.isNotEmpty && mounted) {
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(cached);
+        _isLoading = false;
+      });
+      _scrollToBottom();
+    }
+
     try {
       final response = await http
           .post(
@@ -101,14 +114,29 @@ class _ChatScreenState extends State<ChatScreen> {
           _conversationId = data['conversationId']?.toString();
           final rawMessages =
           data['messages'] is Iterable ? data['messages'] : const [];
+          final serverMsgs = [];
+          for (final item in rawMessages) {
+            if (item is Map) {
+              serverMsgs.add(Map.from(item));
+            }
+          }
           setState(() {
-            _messages.clear();
-            for (final item in rawMessages) {
-              if (item is Map) {
-                _messages.add(Map.from(item));
-              }
+            if (serverMsgs.isNotEmpty || cached.isEmpty) {
+              _messages
+                ..clear()
+                ..addAll(serverMsgs.isNotEmpty ? serverMsgs : cached);
             }
           });
+          for (final m in serverMsgs) {
+            LocalChatStore.instance.appendMessage(
+              token: widget.token,
+              targetUserId: widget.targetUserId,
+              targetUserName: widget.targetUserName,
+              targetUsername: widget.targetUsername,
+              message: m,
+              unreadCount: 0,
+            );
+          }
         }
         _connectSocket();
         _emitMarkSeen();
@@ -174,12 +202,12 @@ class _ChatScreenState extends State<ChatScreen> {
       });
       final isFromOther =
           incomingSender.isNotEmpty && incomingSender != _myUserId;
-      LocalChatStore.recordConversation(
+      LocalChatStore.instance.appendMessage(
         token: widget.token,
         targetUserId: widget.targetUserId,
         targetUserName: widget.targetUserName,
         targetUsername: widget.targetUsername,
-        lastMessage: incomingText,
+        message: map,
         unreadCount: isFromOther ? 1 : 0,
       );
       if (isFromOther) {
@@ -223,12 +251,12 @@ class _ChatScreenState extends State<ChatScreen> {
     setState(() {
       _messages.add(optimisticMsg);
     });
-    LocalChatStore.recordConversation(
+    LocalChatStore.instance.appendMessage(
       token: widget.token,
       targetUserId: widget.targetUserId,
       targetUserName: widget.targetUserName,
       targetUsername: widget.targetUsername,
-      lastMessage: text,
+      message: optimisticMsg,
       unreadCount: 0,
     );
     _scrollToBottom();

@@ -6,7 +6,7 @@ class SavedContactRequest {
   final String fromUserName;
   final String fromUsername;
   final String toUserId;
-  String status; // 'pending', 'accepted', 'denied'
+  String status;
 
   SavedContactRequest({
     required this.requestId,
@@ -22,9 +22,9 @@ class LocalChatStore extends ChangeNotifier {
   static final LocalChatStore instance = LocalChatStore._();
   LocalChatStore._();
 
-  final Map<String, List>> _conversationsByToken = {};
-  final Map<String, List>> _messagesByKey = {};
-  final List<SavedContactRequest> _contactRequests = [];
+  final Map _conversationsByToken = {};
+  final Map _messagesByKey = {};
+  final List _contactRequests = [];
 
   String _tokenKey(String? token) =>
       (token == null || token.trim().isEmpty) ? 'default' : token.trim();
@@ -40,15 +40,31 @@ class LocalChatStore extends ChangeNotifier {
     String? lastMessage,
     int unreadCount = 0,
     bool isGroup = false,
-    List<String> memberIds = const [],
+    List memberIds = const [],
   }) {
     final tKey = _tokenKey(token);
-    final list = _conversationsByToken.putIfAbsent(tKey, () => []);
-    final idx = list.indexWhere(
-          (c) => (c['targetUser']?['_id']?.toString() ?? '') == targetUserId,
-    );
+    final rawList = _conversationsByToken[tKey];
+    final List list = rawList is List ? rawList : [];
+    _conversationsByToken[tKey] = list;
 
-    final entry = <String, dynamic>{
+    int foundIdx = -1;
+    for (int i = 0; i < list.length; i++) {
+      final c = list[i];
+      if (c is Map) {
+        final target = c['targetUser'];
+        final id = target is Map ? (target['_id']?.toString() ?? '') : '';
+        if (id == targetUserId) {
+          foundIdx = i;
+          break;
+        }
+      }
+    }
+
+    final prevLast = foundIdx != -1 && list[foundIdx] is Map
+        ? (list[foundIdx]['lastMessage']?.toString() ?? '')
+        : '';
+
+    final entry = {
       'isGroup': isGroup,
       'memberIds': memberIds,
       'targetUser': {
@@ -56,24 +72,22 @@ class LocalChatStore extends ChangeNotifier {
         'name': targetUserName,
         'username': targetUsername,
       },
-      'lastMessage':
-      lastMessage ?? (idx != -1 ? (list[idx]['lastMessage'] ?? '') : ''),
+      'lastMessage': lastMessage ?? prevLast,
       'unreadCount': unreadCount,
       'updatedAt': DateTime.now().toIso8601String(),
     };
 
-    if (idx != -1) {
-      list[idx] = entry;
+    if (foundIdx != -1) {
+      list[foundIdx] = entry;
     } else {
       list.insert(0, entry);
     }
     notifyListeners();
   }
 
-  List> getConversations(String? token) {
-    return List>.from(
-      _conversationsByToken[_tokenKey(token)] ?? const [],
-    );
+  List getConversations(String? token) {
+    final raw = _conversationsByToken[_tokenKey(token)];
+    return raw is List ? List.from(raw) : [];
   }
 
   void appendMessage({
@@ -81,21 +95,25 @@ class LocalChatStore extends ChangeNotifier {
     required String targetUserId,
     required String targetUserName,
     required String targetUsername,
-    required Map<String, dynamic> message,
+    required Map message,
     int unreadCount = 0,
   }) {
     final key = _convKey(token, targetUserId);
-    final msgs = _messagesByKey.putIfAbsent(key, () => []);
+    final rawMsgs = _messagesByKey[key];
+    final List msgs = rawMsgs is List ? rawMsgs : [];
+    _messagesByKey[key] = msgs;
+
     final text = message['text']?.toString() ?? '';
     final createdAt = message['createdAt']?.toString() ?? '';
     final alreadyExists = msgs.any(
           (m) =>
-      (m['text']?.toString() ?? '') == text &&
+      m is Map &&
+          (m['text']?.toString() ?? '') == text &&
           (m['createdAt']?.toString() ?? '') == createdAt &&
           text.isNotEmpty,
     );
     if (!alreadyExists) {
-      msgs.add(Map<String, dynamic>.from(message));
+      msgs.add(Map.from(message));
     }
 
     recordConversation(
@@ -108,10 +126,9 @@ class LocalChatStore extends ChangeNotifier {
     );
   }
 
-  List> getMessages(String? token, String targetUserId) {
-    return List>.from(
-      _messagesByKey[_convKey(token, targetUserId)] ?? const [],
-    );
+  List getMessages(String? token, String targetUserId) {
+    final raw = _messagesByKey[_convKey(token, targetUserId)];
+    return raw is List ? List.from(raw) : [];
   }
 
   void sendContactRequest({
@@ -120,13 +137,14 @@ class LocalChatStore extends ChangeNotifier {
     required String fromUsername,
     required String toUserId,
   }) {
-    final existingIdx = _contactRequests.indexWhere(
+    final exists = _contactRequests.any(
           (r) =>
-      r.fromUserId == fromUserId &&
+      r is SavedContactRequest &&
+          r.fromUserId == fromUserId &&
           r.toUserId == toUserId &&
           r.status == 'pending',
     );
-    if (existingIdx != -1) return;
+    if (exists) return;
 
     _contactRequests.insert(
       0,
@@ -143,16 +161,24 @@ class LocalChatStore extends ChangeNotifier {
   }
 
   List<SavedContactRequest> pendingRequestsForUser(String userId) {
-    if (userId.isEmpty) return List<SavedContactRequest>.from(_contactRequests);
-    return _contactRequests
-        .where((r) => r.toUserId == userId && r.status == 'pending')
-        .toList();
+    final result = <SavedContactRequest>[];
+    for (final r in _contactRequests) {
+      if (r is SavedContactRequest && r.status == 'pending') {
+        if (userId.isEmpty || r.toUserId == userId) {
+          result.add(r);
+        }
+      }
+    }
+    return result;
   }
 
   void respondToRequest(String requestId, {required bool accept}) {
-    final idx = _contactRequests.indexWhere((r) => r.requestId == requestId);
-    if (idx == -1) return;
-    _contactRequests[idx].status = accept ? 'accepted' : 'denied';
-    notifyListeners();
+    for (final r in _contactRequests) {
+      if (r is SavedContactRequest && r.requestId == requestId) {
+        r.status = accept ? 'accepted' : 'denied';
+        notifyListeners();
+        break;
+      }
+    }
   }
 }

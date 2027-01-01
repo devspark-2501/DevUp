@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/constants/app_theme.dart';
 
 class SavedAccount {
@@ -21,58 +19,24 @@ class SavedAccount {
     this.bio,
     required this.token,
   });
-
-  Map<String, dynamic> toJson() => {
-    'userId': userId,
-    'name': name,
-    'username': username,
-    'emailOrContact': emailOrContact,
-    'avatarUrl': avatarUrl,
-    'bio': bio,
-    'token': token,
-  };
-
-  factory SavedAccount.fromJson(Map<String, dynamic> json) => SavedAccount(
-    userId: json['userId']?.toString() ?? '',
-    name: json['name']?.toString() ?? 'Developer',
-    username: json['username']?.toString() ?? '',
-    emailOrContact: json['emailOrContact']?.toString(),
-    avatarUrl: json['avatarUrl']?.toString(),
-    bio: json['bio']?.toString(),
-    token: json['token']?.toString() ?? '',
-  );
 }
 
 class AccountSwitcherStorage {
-  static const _key = 'devup_saved_accounts_v1';
+  static final List<SavedAccount> _accounts = [];
 
   static Future<List<SavedAccount>> loadAccounts() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_key);
-    if (raw == null || raw.isEmpty) return [];
-    final decoded = jsonDecode(raw);
-    if (decoded is! List) return [];
-    return decoded
-        .whereType()
-        .map((m) => SavedAccount.fromJson(Map<String, dynamic>.from(m)))
-        .where((a) => a.token.isNotEmpty)
-        .toList();
+    return List<SavedAccount>.from(_accounts);
   }
 
   static Future<void> saveAccount(SavedAccount account) async {
     if (account.token.isEmpty) return;
-    final current = await loadAccounts();
-    current.removeWhere((a) =>
-    (a.userId.isNotEmpty && a.userId == account.userId) ||
-        (a.username.isNotEmpty &&
-            a.username.toLowerCase() == account.username.toLowerCase()));
-    current.insert(0, account);
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _key,
-      jsonEncode(current.map((e) => e.toJson()).toList()),
+    _accounts.removeWhere(
+          (a) =>
+      (a.userId.isNotEmpty && a.userId == account.userId) ||
+          (a.username.isNotEmpty &&
+              a.username.toLowerCase() == account.username.toLowerCase()),
     );
+    _accounts.insert(0, account);
   }
 }
 
@@ -112,7 +76,7 @@ Future<void> showSwitchAccountSheet({
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
                   child: Text(
-                    'No saved accounts on this device yet.',
+                    'No saved accounts in this session yet.',
                     style: TextStyle(color: Color(0xFF6E6E73)),
                   ),
                 )

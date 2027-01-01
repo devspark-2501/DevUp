@@ -8,7 +8,7 @@ import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
 
 class LocalChatStore {
-  static final Map<String, List>> _byToken = {};
+  static final Map<String, List> _byToken = {};
 
   static void recordConversation({
     required String? token,
@@ -43,9 +43,9 @@ class LocalChatStore {
     }
   }
 
-  static List> getConversations(String? token) {
+  static List getConversations(String? token) {
     final key = (token == null || token.isEmpty) ? 'default' : token;
-    return List>.from(_byToken[key] ?? const []);
+    return List.from(_byToken[key] ?? const []);
   }
 }
 

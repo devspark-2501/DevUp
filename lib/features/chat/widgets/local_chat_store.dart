@@ -80,10 +80,11 @@ class LocalChatStore extends ChangeNotifier {
               _conversationsByToken.clear();
               rawConvs.forEach((k, v) {
                 if (v is List) {
-                  _conversationsByToken[k.toString()] = v
-                      .where((item) => item is Map)
-                      .map((item) => Map.from(item))
-                      .toList();
+                  final items = [];
+                  for (final item in v) {
+                    if (item is Map) items.add(Map.from(item));
+                  }
+                  _conversationsByToken[k.toString()] = items;
                 }
               });
             }
@@ -93,10 +94,11 @@ class LocalChatStore extends ChangeNotifier {
               _messagesByKey.clear();
               rawMsgs.forEach((k, v) {
                 if (v is List) {
-                  _messagesByKey[k.toString()] = v
-                      .where((item) => item is Map)
-                      .map((item) => Map.from(item))
-                      .toList();
+                  final items = [];
+                  for (final item in v) {
+                    if (item is Map) items.add(Map.from(item));
+                  }
+                  _messagesByKey[k.toString()] = items;
                 }
               });
             }
@@ -127,36 +129,36 @@ class LocalChatStore extends ChangeNotifier {
 
   Future<void> _writeToDiskNow() async {
     try {
-      final serializedConvs = <String, dynamic>{};
+      final serializedConvs = {};
       _conversationsByToken.forEach((k, v) {
         if (v is List) {
           serializedConvs[k.toString()] = v;
         }
       });
 
-      final serializedMsgs = <String, dynamic>{};
+      final serializedMsgs = {};
       _messagesByKey.forEach((k, v) {
         if (v is List) {
           serializedMsgs[k.toString()] = v;
         }
       });
 
-      final serializedReqs = >[];
-    for (final r in _contactRequests) {
-    if (r is SavedContactRequest) {
-    serializedReqs.add(r.toJson());
-    }
-    }
+      final serializedReqs = [];
+      for (final r in _contactRequests) {
+        if (r is SavedContactRequest) {
+          serializedReqs.add(r.toJson());
+        }
+      }
 
-    final payload = {
-    'conversations': serializedConvs,
-    'messages': serializedMsgs,
-    'requests': serializedReqs,
-    };
+      final payload = {
+        'conversations': serializedConvs,
+        'messages': serializedMsgs,
+        'requests': serializedReqs,
+      };
 
-    await _storageFile().writeAsString(jsonEncode(payload));
+      await _storageFile().writeAsString(jsonEncode(payload));
     } catch (e) {
-    debugPrint('LocalChatStore write error: $e');
+      debugPrint('LocalChatStore write error: $e');
     }
   }
 

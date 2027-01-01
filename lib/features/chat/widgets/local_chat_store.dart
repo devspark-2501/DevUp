@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 
 class SavedContactRequest {
@@ -16,6 +19,24 @@ class SavedContactRequest {
     required this.toUserId,
     this.status = 'pending',
   });
+
+  Map<String, dynamic> toJson() => {
+    'requestId': requestId,
+    'fromUserId': fromUserId,
+    'fromUserName': fromUserName,
+    'fromUsername': fromUsername,
+    'toUserId': toUserId,
+    'status': status,
+  };
+
+  factory SavedContactRequest.fromJson(Map json) => SavedContactRequest(
+    requestId: json['requestId']?.toString() ?? '',
+    fromUserId: json['fromUserId']?.toString() ?? '',
+    fromUserName: json['fromUserName']?.toString() ?? 'Developer',
+    fromUsername: json['fromUsername']?.toString() ?? '',
+    toUserId: json['toUserId']?.toString() ?? '',
+    status: json['status']?.toString() ?? 'pending',
+  );
 }
 
 class LocalChatStore extends ChangeNotifier {
@@ -25,6 +46,119 @@ class LocalChatStore extends ChangeNotifier {
   final Map _conversationsByToken = {};
   final Map _messagesByKey = {};
   final List _contactRequests = [];
+  bool _loadedFromDisk = false;
+  Future<void>? _loadingFuture;
+
+  File _storageFile() {
+    return File('${Directory.systemTemp.path}/devup_chat_store_v1.json');
+  }
+
+  Future<void> ensureLoaded() async {
+    if (_loadedFromDisk) return;
+    if (_loadingFuture != null) {
+      await _loadingFuture;
+      return;
+    }
+    _loadingFuture = _readFromDisk();
+    try {
+      await _loadingFuture;
+    } finally {
+      _loadingFuture = null;
+    }
+  }
+
+  Future<void> _readFromDisk() async {
+    try {
+      final file = _storageFile();
+      if (await file.exists()) {
+        final raw = await file.readAsString();
+        if (raw.trim().isNotEmpty) {
+          final decoded = jsonDecode(raw);
+          if (decoded is Map) {
+            final rawConvs = decoded['conversations'];
+            if (rawConvs is Map) {
+              _conversationsByToken.clear();
+              rawConvs.forEach((k, v) {
+                if (v is List) {
+                  _conversationsByToken[k.toString()] = v
+                      .where((item) => item is Map)
+                      .map((item) => Map.from(item))
+                      .toList();
+                }
+              });
+            }
+
+            final rawMsgs = decoded['messages'];
+            if (rawMsgs is Map) {
+              _messagesByKey.clear();
+              rawMsgs.forEach((k, v) {
+                if (v is List) {
+                  _messagesByKey[k.toString()] = v
+                      .where((item) => item is Map)
+                      .map((item) => Map.from(item))
+                      .toList();
+                }
+              });
+            }
+
+            final rawReqs = decoded['requests'];
+            if (rawReqs is List) {
+              _contactRequests.clear();
+              for (final r in rawReqs) {
+                if (r is Map) {
+                  _contactRequests.add(SavedContactRequest.fromJson(r));
+                }
+              }
+            }
+          }
+        }
+      }
+    } catch (e) {
+      debugPrint('LocalChatStore read error: $e');
+    } finally {
+      _loadedFromDisk = true;
+      notifyListeners();
+    }
+  }
+
+  void _saveToDisk() {
+    unawaited(_writeToDiskNow());
+  }
+
+  Future<void> _writeToDiskNow() async {
+    try {
+      final serializedConvs = <String, dynamic>{};
+      _conversationsByToken.forEach((k, v) {
+        if (v is List) {
+          serializedConvs[k.toString()] = v;
+        }
+      });
+
+      final serializedMsgs = <String, dynamic>{};
+      _messagesByKey.forEach((k, v) {
+        if (v is List) {
+          serializedMsgs[k.toString()] = v;
+        }
+      });
+
+      final serializedReqs = >[];
+    for (final r in _contactRequests) {
+    if (r is SavedContactRequest) {
+    serializedReqs.add(r.toJson());
+    }
+    }
+
+    final payload = {
+    'conversations': serializedConvs,
+    'messages': serializedMsgs,
+    'requests': serializedReqs,
+    };
+
+    await _storageFile().writeAsString(jsonEncode(payload));
+    } catch (e) {
+    debugPrint('LocalChatStore write error: $e');
+    }
+  }
 
   String _tokenKey(String? token) =>
       (token == null || token.trim().isEmpty) ? 'default' : token.trim();
@@ -82,6 +216,7 @@ class LocalChatStore extends ChangeNotifier {
     } else {
       list.insert(0, entry);
     }
+    _saveToDisk();
     notifyListeners();
   }
 
@@ -157,6 +292,7 @@ class LocalChatStore extends ChangeNotifier {
         status: 'pending',
       ),
     );
+    _saveToDisk();
     notifyListeners();
   }
 
@@ -176,6 +312,7 @@ class LocalChatStore extends ChangeNotifier {
     for (final r in _contactRequests) {
       if (r is SavedContactRequest && r.requestId == requestId) {
         r.status = accept ? 'accepted' : 'denied';
+        _saveToDisk();
         notifyListeners();
         break;
       }

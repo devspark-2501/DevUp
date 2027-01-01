@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../core/constants/api_constants.dart';
@@ -7,9 +8,12 @@ import '../../../core/constants/app_theme.dart';
 import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
 import '../../chat/widgets/local_chat_store.dart';
+import '../../post/models/dev_post.dart';
+import '../../post/screens/create_post_screen.dart';
 import '../../story/models/snap_story.dart';
 import '../../story/screens/create_snap_screen.dart';
 import '../../story/screens/snap_viewer_screen.dart';
+import '../widgets/create_content_sheet.dart';
 import 'chats_history_tab.dart';
 import 'explore_screen.dart';
 import 'notifications_screen.dart';
@@ -182,6 +186,7 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   final List _suggestedUsers = [];
   final List _notifications = [];
   final List<SnapStory> _snaps = [];
+  final List<DevPost> _posts = [];
   bool _isLoading = true;
 
   @override
@@ -210,6 +215,17 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
     }
   }
 
+  Future<void> _onPlusTap() async {
+    final choice = await showCreateContentBar(context);
+    if (!mounted || choice == null) return;
+
+    if (choice == CreateContentChoice.snap) {
+      await _openCreateSnap();
+    } else {
+      await _openCreatePost();
+    }
+  }
+
   Future<void> _openCreateSnap() async {
     final created = await Navigator.of(context).push<SnapStory>(
       MaterialPageRoute(
@@ -224,6 +240,24 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
     if (created != null && mounted) {
       setState(() {
         _snaps.insert(0, created);
+      });
+    }
+  }
+
+  Future<void> _openCreatePost() async {
+    final created = await Navigator.of(context).push<DevPost>(
+      MaterialPageRoute(
+        builder: (_) => CreatePostScreen(
+          authorName: widget.userName,
+          authorHandle: widget.username,
+          token: widget.token,
+        ),
+      ),
+    );
+
+    if (created != null && mounted) {
+      setState(() {
+        _posts.insert(0, created);
       });
     }
   }
@@ -590,8 +624,8 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                 ),
               ),
               IconButton(
-                tooltip: 'Create Snap',
-                onPressed: _openCreateSnap,
+                tooltip: 'Create Snap or Post',
+                onPressed: _onPlusTap,
                 icon: const Icon(
                   Icons.add_circle_outline_rounded,
                   color: AppTheme.textDark,
@@ -650,8 +684,28 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
           const SizedBox(height: 14),
           _HomeSnapsStrip(
             snaps: _snaps,
-            onAddTap: _openCreateSnap,
+            onAddTap: _onPlusTap,
           ),
+          if (_posts.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            const Text(
+              'Posts',
+              style: TextStyle(
+                color: AppTheme.textDark,
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 10),
+            ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _posts.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 10),
+              itemBuilder: (context, index) => _HomePostCard(post: _posts[index]),
+            ),
+          ],
           const SizedBox(height: 18),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -966,6 +1020,120 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   }
 }
 
+class _HomePostCard extends StatelessWidget {
+  final DevPost post;
+
+  const _HomePostCard({required this.post});
+
+  @override
+  Widget build(BuildContext context) {
+    final initial = post.authorName.trim().isNotEmpty
+        ? post.authorName.trim()[0].toUpperCase()
+        : 'D';
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: AppTheme.primaryPurple.withValues(alpha: 0.14),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: AppTheme.primaryPurple,
+                child: Text(
+                  initial,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      post.authorName,
+                      style: const TextStyle(
+                        color: AppTheme.textDark,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                      ),
+                    ),
+                    if (post.authorHandle != null &&
+                        post.authorHandle!.trim().isNotEmpty)
+                      Text(
+                        '@${post.authorHandle!.replaceAll('@', '').trim()}',
+                        style: const TextStyle(
+                          color: AppTheme.primaryPurple,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (post.text.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              post.text,
+              style: const TextStyle(
+                color: AppTheme.textDark,
+                fontSize: 14,
+                height: 1.4,
+              ),
+            ),
+          ],
+          if (post.imagePaths.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 160,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: post.imagePaths.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 8),
+                itemBuilder: (context, idx) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.file(
+                      File(post.imagePaths[idx]),
+                      height: 160,
+                      width: 200,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        height: 160,
+                        width: 200,
+                        color: const Color(0xFFF3F0FA),
+                        alignment: Alignment.center,
+                        child: const Icon(
+                          Icons.broken_image_outlined,
+                          color: AppTheme.primaryPurple,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _RedCountBadge extends StatelessWidget {
   final int count;
 
@@ -1035,7 +1203,7 @@ class _HomeSnapsStrip extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                   const Text(
-                    'Add Snap',
+                    'Add',
                     style: TextStyle(
                       color: AppTheme.textDark,
                       fontSize: 11.5,

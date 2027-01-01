@@ -6,6 +6,7 @@ import '../../../core/constants/api_constants.dart';
 import '../../../core/constants/app_theme.dart';
 import '../../chat/screens/chat_options_sheet.dart';
 import '../../chat/screens/chat_screen.dart';
+import '../../chat/widgets/local_chat_store.dart';
 import '../../story/models/snap_story.dart';
 import '../../story/screens/create_snap_screen.dart';
 import '../../story/screens/snap_viewer_screen.dart';
@@ -43,6 +44,7 @@ class _HomeDashboardScreenState extends State<HomeDashboardScreen> {
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
+    LocalChatStore.instance.ensureLoaded();
   }
 
   void _handleSavedChanged(String userId, bool saved) {
@@ -185,7 +187,27 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   @override
   void initState() {
     super.initState();
+    LocalChatStore.instance.addListener(_onStoreChanged);
     _loadRealData();
+  }
+
+  @override
+  void dispose() {
+    LocalChatStore.instance.removeListener(_onStoreChanged);
+    super.dispose();
+  }
+
+  void _onStoreChanged() {
+    if (!mounted) return;
+    final cachedConvs = LocalChatStore.instance.getConversations(widget.token);
+    if (cachedConvs.isNotEmpty) {
+      setState(() {
+        _chatContacts
+          ..clear()
+          ..addAll(cachedConvs);
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _openCreateSnap() async {
@@ -207,6 +229,17 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
   }
 
   Future<void> _loadRealData() async {
+    await LocalChatStore.instance.ensureLoaded();
+    final cachedConvs = LocalChatStore.instance.getConversations(widget.token);
+    if (cachedConvs.isNotEmpty && mounted) {
+      setState(() {
+        _chatContacts
+          ..clear()
+          ..addAll(cachedConvs);
+        _isLoading = false;
+      });
+    }
+
     final token = widget.token;
     try {
       final usersFuture = http
@@ -277,6 +310,18 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
           ..addAll(filtered);
       }
 
+      final mergedByUserId = <String, Map>{};
+      for (final localConv in cachedConvs) {
+        if (localConv is! Map) continue;
+        final target = localConv['targetUser'] is Map
+            ? localConv['targetUser'] as Map
+            : const {};
+        final id = (target['_id']?.toString() ?? '').trim();
+        if (id.isNotEmpty) {
+          mergedByUserId[id] = Map.from(localConv);
+        }
+      }
+
       if (chatsRes != null &&
           chatsRes.statusCode >= 200 &&
           chatsRes.statusCode < 300 &&
@@ -286,14 +331,28 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
         decodedChats is Map && decodedChats['conversations'] is Iterable
             ? decodedChats['conversations']
             : const [];
-        final parsedChats = [];
         for (final c in items) {
-          if (c is Map) parsedChats.add(Map.from(c));
+          if (c is! Map) continue;
+          final copy = Map.from(c);
+          final target =
+          copy['targetUser'] is Map ? copy['targetUser'] as Map : const {};
+          final id = (target['_id']?.toString() ?? '').trim();
+          if (id.isNotEmpty) {
+            final existing = mergedByUserId[id];
+            final apiLast = (copy['lastMessage']?.toString() ?? '').trim();
+            final localLast =
+            (existing?['lastMessage']?.toString() ?? '').trim();
+            if (apiLast.isEmpty && localLast.isNotEmpty) {
+              copy['lastMessage'] = localLast;
+            }
+            mergedByUserId[id] = copy;
+          }
         }
-        _chatContacts
-          ..clear()
-          ..addAll(parsedChats);
       }
+
+      _chatContacts
+        ..clear()
+        ..addAll(mergedByUserId.values.toList());
 
       if (snapsRes != null &&
           snapsRes.statusCode >= 200 &&
@@ -876,16 +935,17 @@ class _DevUpHomeFeedTabState extends State<_DevUpHomeFeedTab> {
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
-                                if (handle.isNotEmpty)
-                                  Text(
-                                    '@$handle',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: Color(0xFF6E6E73),
-                                      fontSize: 12,
-                                    ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  handle.isNotEmpty ? '@$handle' : bio,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: AppTheme.primaryPurple,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
                                   ),
+                                ),
                               ],
                             ),
                           ),
@@ -917,7 +977,7 @@ class _RedCountBadge extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
       decoration: const BoxDecoration(
         color: Color(0xFFDC2626),
-        shape: BoxShape.circle,
+        borderRadius: BorderRadius.all(Radius.circular(10)),
       ),
       constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
       alignment: Alignment.center,
@@ -945,41 +1005,40 @@ class _HomeSnapsStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 84,
+      height: 92,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: snaps.length + 1,
-        separatorBuilder: (context, index) => const SizedBox(width: 14),
+        separatorBuilder: (context, index) => const SizedBox(width: 12),
         itemBuilder: (context, index) {
           if (index == 0) {
             return GestureDetector(
               onTap: onAddTap,
               child: Column(
-                mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 58,
-                    height: 58,
+                    width: 62,
+                    height: 62,
                     decoration: BoxDecoration(
-                      shape: BoxShape.circle,
                       color: Colors.white,
+                      shape: BoxShape.circle,
                       border: Border.all(
-                        color: AppTheme.primaryPurple,
-                        width: 2,
+                        color: AppTheme.primaryPurple.withValues(alpha: 0.25),
+                        width: 1.5,
                       ),
                     ),
                     child: const Icon(
                       Icons.add_rounded,
                       color: AppTheme.primaryPurple,
-                      size: 26,
+                      size: 28,
                     ),
                   ),
-                  const SizedBox(height: 5),
+                  const SizedBox(height: 6),
                   const Text(
-                    'Your Snap',
+                    'Add Snap',
                     style: TextStyle(
                       color: AppTheme.textDark,
-                      fontSize: 11,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -989,25 +1048,22 @@ class _HomeSnapsStrip extends StatelessWidget {
           }
 
           final snap = snaps[index - 1];
-          final initial = snap.authorName.trim().isNotEmpty
-              ? snap.authorName.trim()[0].toUpperCase()
-              : 'D';
-
           return GestureDetector(
             onTap: () {
               Navigator.of(context).push(
                 MaterialPageRoute(
-                  builder: (_) => SnapViewerScreen(snap: snap),
+                  builder: (_) => SnapViewerScreen(
+                    snaps: snaps,
+                    initialIndex: index - 1,
+                  ),
                 ),
               );
             },
             child: Column(
-              mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 58,
-                  height: 58,
-                  padding: const EdgeInsets.all(2),
+                  width: 62,
+                  height: 62,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
@@ -1016,31 +1072,34 @@ class _HomeSnapsStrip extends StatelessWidget {
                     ),
                   ),
                   child: CircleAvatar(
-                    backgroundColor: snap.canvasColor,
-                    backgroundImage: snap.imageProvider,
-                    child: snap.imageBytes == null
+                    backgroundColor: const Color(0xFFEDE9FE),
+                    backgroundImage: snap.mediaUrl.isNotEmpty
+                        ? NetworkImage(snap.mediaUrl)
+                        : null,
+                    child: snap.mediaUrl.isEmpty
                         ? Text(
-                      initial,
+                      snap.authorName.isNotEmpty
+                          ? snap.authorName[0].toUpperCase()
+                          : 'S',
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: AppTheme.primaryPurple,
                         fontWeight: FontWeight.w800,
-                        fontSize: 18,
                       ),
                     )
                         : null,
                   ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 6),
                 SizedBox(
-                  width: 64,
+                  width: 68,
                   child: Text(
                     snap.authorName,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textAlign: TextAlign.center,
                     style: const TextStyle(
-                      color: Color(0xFF4B5563),
-                      fontSize: 11,
+                      color: AppTheme.textDark,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -1054,68 +1113,37 @@ class _HomeSnapsStrip extends StatelessWidget {
   }
 }
 
-class _SavedContactsTab extends StatefulWidget {
+class _SavedContactsTab extends StatelessWidget {
   final String? token;
   final Set<String> savedContactIds;
   final Map<String, ChatMetalTheme> chatThemes;
-  final void Function(String userId, bool saved) onSavedChanged;
-  final void Function(String userId, ChatMetalTheme theme) onThemeChanged;
+  final void Function(String userId, bool saved)? onSavedChanged;
+  final void Function(String userId, ChatMetalTheme theme)? onThemeChanged;
 
   const _SavedContactsTab({
     required this.token,
     required this.savedContactIds,
     required this.chatThemes,
-    required this.onSavedChanged,
-    required this.onThemeChanged,
+    this.onSavedChanged,
+    this.onThemeChanged,
   });
 
   @override
-  State<_SavedContactsTab> createState() => _SavedContactsTabState();
-}
-
-class _SavedContactsTabState extends State<_SavedContactsTab> {
-  final List _allUsers = [];
-
-  @override
-  void initState() {
-    super.initState();
-    _loadUsers();
-  }
-
-  Future<void> _loadUsers() async {
-    try {
-      final res = await http
-          .get(Uri.parse('${ApiConstants.baseUrl}/users'))
-          .timeout(const Duration(seconds: 6));
-      if (res.statusCode >= 200 && res.statusCode < 300 && mounted) {
-        final decoded = jsonDecode(res.body);
-        final list = decoded is Map && decoded['users'] is Iterable
-            ? decoded['users']
-            : const [];
-        final parsed = [];
-        for (final u in list) {
-          if (u is Map) parsed.add(Map.from(u));
-        }
-        setState(() {
-          _allUsers
-            ..clear()
-            ..addAll(parsed);
-        });
-      }
-    } catch (e) {
-      debugPrint('Saved contacts load error: $e');
-    }
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final savedUsers = _allUsers.where((u) {
-      final id = (u['_id']?.toString() ?? '').trim();
-      return widget.savedContactIds.contains(id);
-    }).toList();
+    final convs = LocalChatStore.instance.getConversations(token);
+    final savedItems = [];
+    for (final c in convs) {
+      if (c is! Map) continue;
+      final target = c['targetUser'] is Map ? c['targetUser'] as Map : const {};
+      final id = (target['_id']?.toString() ?? '').trim();
+      if (id.isNotEmpty && savedContactIds.contains(id)) {
+        savedItems.add(Map.from(c));
+      }
+    }
 
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(18, 16, 18, 110),
+    return Container(
+      color: const Color(0xFFF6F3FC),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 100),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1128,20 +1156,12 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
               letterSpacing: -0.5,
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
-            'Important chats you saved from inside a conversation.',
-            style: TextStyle(
-              fontSize: 13,
-              color: Color(0xFF6E6E73),
-            ),
-          ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Expanded(
-            child: savedUsers.isEmpty
+            child: savedItems.isEmpty
                 ? const Center(
               child: Text(
-                'No saved contacts yet. Tap a chat header and enable Save as Important Contact.',
+                'No saved contacts yet. Tap a chat header to save a contact.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Color(0xFF6E6E73),
@@ -1150,99 +1170,79 @@ class _SavedContactsTabState extends State<_SavedContactsTab> {
               ),
             )
                 : ListView.separated(
-              itemCount: savedUsers.length,
+              itemCount: savedItems.length,
               separatorBuilder: (context, index) =>
               const SizedBox(height: 10),
               itemBuilder: (context, index) {
-                final u = savedUsers[index];
-                final id = (u['_id']?.toString() ?? '').trim();
+                final item = savedItems[index];
+                final target = item['targetUser'] is Map
+                    ? item['targetUser'] as Map
+                    : const {};
+                final id = (target['_id']?.toString() ?? '').trim();
                 final name =
-                (u['name']?.toString() ?? '').trim().isNotEmpty
-                    ? u['name'].toString().trim()
+                (target['name']?.toString() ?? '').trim().isNotEmpty
+                    ? target['name'].toString().trim()
                     : 'Developer';
-                final handle = (u['username']?.toString() ?? '').trim();
+                final handle =
+                (target['username']?.toString() ?? '').trim();
 
                 return Material(
                   color: Colors.white,
                   borderRadius: BorderRadius.circular(18),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
+                  child: ListTile(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    leading: CircleAvatar(
+                      backgroundColor: AppTheme.primaryPurple,
+                      child: Text(
+                        name[0].toUpperCase(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      name,
+                      style: const TextStyle(
+                        color: AppTheme.textDark,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    subtitle: handle.isNotEmpty
+                        ? Text(
+                      '@$handle',
+                      style: const TextStyle(
+                        color: AppTheme.primaryPurple,
+                        fontSize: 12,
+                      ),
+                    )
+                        : null,
+                    trailing: const Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      color: AppTheme.primaryPurple,
+                    ),
                     onTap: () {
-                      if (widget.token == null || id.isEmpty) return;
+                      if (token == null || token!.isEmpty || id.isEmpty) {
+                        return;
+                      }
                       Navigator.of(context).push(
                         MaterialPageRoute(
                           builder: (_) => ChatScreen(
-                            token: widget.token!,
+                            token: token!,
                             targetUserId: id,
                             targetUserName: name,
                             targetUsername: handle,
                             initialSaved: true,
-                            initialTheme: widget.chatThemes[id] ??
+                            initialTheme: chatThemes[id] ??
                                 ChatMetalTheme.purple,
-                            onSavedChanged: widget.onSavedChanged,
-                            onThemeChanged: widget.onThemeChanged,
+                            onSavedChanged: onSavedChanged,
+                            onThemeChanged: onThemeChanged,
                           ),
                         ),
                       );
                     },
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(
-                          color: AppTheme.primaryPurple
-                              .withValues(alpha: 0.14),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 21,
-                            backgroundColor: AppTheme.primaryPurple,
-                            child: Text(
-                              name[0].toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment:
-                              CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: AppTheme.textDark,
-                                    fontSize: 14.5,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                                if (handle.isNotEmpty)
-                                  Text(
-                                    '@$handle',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      color: AppTheme.primaryPurple,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                          const Icon(
-                            Icons.chevron_right_rounded,
-                            color: Color(0xFF8E8E93),
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
                 );
               },
